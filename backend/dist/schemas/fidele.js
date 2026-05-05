@@ -4,6 +4,7 @@ exports.fideleListQuerySchema = exports.fideleUpdateSchema = exports.fideleCreat
 const zod_1 = require("zod");
 const client_1 = require("@prisma/client");
 exports.fideleCreateSchema = zod_1.z.object({
+    categorie: zod_1.z.nativeEnum(client_1.CategorieFidele).optional(),
     nomPrenoms: zod_1.z.string().min(1),
     genre: zod_1.z.nativeEnum(client_1.Genre),
     contact: zod_1.z.string().optional().nullable(),
@@ -13,6 +14,13 @@ exports.fideleCreateSchema = zod_1.z.object({
         .nullable()
         .transform((v) => (v === "" ? null : v)),
     dateNaissance: zod_1.z.coerce.date().optional().nullable(),
+    statutFamilialEnfant: zod_1.z.nativeEnum(client_1.StatutFamilialEnfant).optional().nullable(),
+    orphelinDetail: zod_1.z.string().optional().nullable(),
+    classeEcoleDimanche: zod_1.z.string().optional().nullable(),
+    responsableClasse: zod_1.z.string().optional().nullable(),
+    parentNomTuteur: zod_1.z.string().optional().nullable(),
+    parentContact: zod_1.z.string().optional().nullable(),
+    parentAdresse: zod_1.z.string().optional().nullable(),
     lieuNaissance: zod_1.z.string().optional().nullable(),
     profession: zod_1.z.string().optional().nullable(),
     statutProfessionnel: zod_1.z.string().optional().nullable(),
@@ -42,6 +50,8 @@ exports.fideleListQuerySchema = zod_1.z.object({
     page: zod_1.z.coerce.number().int().min(1).default(1),
     limit: zod_1.z.coerce.number().int().min(1).max(100).default(20),
     search: zod_1.z.string().optional(),
+    categorie: zod_1.z.nativeEnum(client_1.CategorieFidele).optional(),
+    classeEcoleDimanche: zod_1.z.string().optional(),
     zone: zod_1.z.string().optional(),
     genre: zod_1.z.nativeEnum(client_1.Genre).optional(),
     statutMatrimonial: zod_1.z.string().optional(),

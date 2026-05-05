@@ -78,6 +78,8 @@ r.delete("/departements/:id/membres/:fideleId", authenticate_1.authenticate, (0,
 r.get("/cultes", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_CULTE_LECTURE), culte.list);
 r.get("/cultes/:id", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_CULTE_LECTURE), culte.getById);
 r.post("/cultes", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_PRESENCES), culte.create);
+r.patch("/cultes/:id", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_PRESENCES), culte.updateDetails);
+r.delete("/cultes/:id", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_PRESENCES), culte.remove);
 r.get("/cultes/:id/presences", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_PRESENCES), culte.getPresences);
 r.post("/cultes/:id/presences", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_PRESENCES), culte.postPresences);
 r.get("/presences/stats", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_PRESENCES), presenceStats.stats);
@@ -85,6 +87,7 @@ r.get("/presences/series", authenticate_1.authenticate, (0, authorize_1.authoriz
 r.get("/presences/export", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_PRESENCES), presencesExport.exportExcel);
 r.get("/finances/offrandes-par-culte", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_FINANCES), finance.offrandesParCulte);
 r.post("/finances/offrandes", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_FINANCES), finance.createOffrande);
+r.delete("/finances/offrandes/:id", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_FINANCES), finance.deleteOffrande);
 r.get("/finances/cotisations", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_FINANCES), finance.listCotisations);
 r.post("/finances/cotisations", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_FINANCES), finance.createCotisation);
 r.get("/finances/dons", authenticate_1.authenticate, (0, authorize_1.authorize)(...permissions_1.ROLES_FINANCES), finance.listDons);

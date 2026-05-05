@@ -19,6 +19,8 @@ import { useAuth } from "@/store/auth";
 type FideleRow = {
   id: number;
   codeMembre: string;
+  categorie: "ECOLE_DIMANCHE" | "ADULTE";
+  classeEcoleDimanche?: string | null;
   nomPrenoms: string;
   genre: string;
   zone?: string | null;
@@ -30,26 +32,67 @@ type FideleRow = {
   user?: { role: Role } | null;
 };
 
+type FideleStats = {
+  totalEnfants: number;
+  totalOrphelins: number;
+  totalAdultes: number;
+  byClasseEcoleDimanche: { classe?: string | null; count: number }[];
+  byGenre: { genre: string; count: number }[];
+};
+
 export function FidelesPage() {
   const { user } = useAuth();
   const canEdit = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE"]);
   const canImport = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE"]);
 
   const [search, setSearch] = useState("");
+  const [categorie, setCategorie] = useState("");
+  const [classeEcole, setClasseEcole] = useState("");
+  const [departementId, setDepartementId] = useState("");
   const [page, setPage] = useState(1);
+  const [stats, setStats] = useState<FideleStats | null>(null);
+  const [departements, setDepartements] = useState<{ id: number; nom: string }[]>([]);
   const [data, setData] = useState<{ data: FideleRow[]; meta: { total: number; totalPages: number } } | null>(null);
 
   const load = async (p = page, q = search) => {
     const { data: res } = await api.get("/fideles", {
-      params: { page: p, limit: 20, search: q || undefined },
+      params: {
+        page: p,
+        limit: 20,
+        search: q || undefined,
+        categorie: categorie || undefined,
+        classeEcoleDimanche:
+          categorie === "ECOLE_DIMANCHE" ? classeEcole || undefined : undefined,
+        departementId:
+          categorie === "ADULTE" && departementId ? Number(departementId) : undefined,
+      },
     });
     setData(res);
+  };
+
+  const loadStats = async () => {
+    const { data: res } = await api.get("/fideles/stats");
+    setStats(res);
   };
 
   useEffect(() => {
     load(page, search);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
+
+  useEffect(() => {
+    if (categorie !== "ECOLE_DIMANCHE") setClasseEcole("");
+    if (categorie !== "ADULTE") setDepartementId("");
+  }, [categorie]);
+
+  useEffect(() => {
+    (async () => {
+      const { data: d } = await api.get("/departements");
+      setDepartements((d ?? []).map((x: { id: number; nom: string }) => ({ id: x.id, nom: x.nom })));
+      await loadStats();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onSearch = async (e: FormEvent) => {
     e.preventDefault();
@@ -76,6 +119,16 @@ export function FidelesPage() {
       headers: { "Content-Type": "multipart/form-data" },
     });
     load();
+    loadStats();
+  };
+
+  const onDelete = async (id: number) => {
+    const ok = window.confirm("Supprimer ce membre ? Cette action est irréversible.");
+    if (!ok) return;
+    await api.delete(`/fideles/${id}`);
+    setPage(1);
+    await load(1, search);
+    await loadStats();
   };
 
   if (!roleCan(user?.role, ROLES_FIDELES)) {
@@ -112,6 +165,36 @@ export function FidelesPage() {
       </div>
 
       <form onSubmit={onSearch} className="flex gap-2 max-w-md">
+        <select
+          className="h-10 rounded-md border border-border px-3"
+          value={categorie}
+          onChange={(e) => setCategorie(e.target.value)}
+        >
+          <option value="">Toutes catégories</option>
+          <option value="ECOLE_DIMANCHE">Enfants (École du Dimanche)</option>
+          <option value="ADULTE">Adultes</option>
+        </select>
+        {categorie === "ECOLE_DIMANCHE" ? (
+          <Input
+            placeholder="Classe École du Dimanche"
+            value={classeEcole}
+            onChange={(e) => setClasseEcole(e.target.value)}
+          />
+        ) : null}
+        {categorie === "ADULTE" ? (
+          <select
+            className="h-10 rounded-md border border-border px-3"
+            value={departementId}
+            onChange={(e) => setDepartementId(e.target.value)}
+          >
+            <option value="">Tous départements</option>
+            {departements.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.nom}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <Input
           placeholder="Recherche nom ou code…"
           value={search}
@@ -126,6 +209,38 @@ export function FidelesPage() {
         <p className="text-muted-foreground">Chargement…</p>
       ) : (
         <>
+          {stats ? (
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-md border bg-white p-3 text-sm">
+                <p className="text-muted-foreground">Total enfants</p>
+                <p className="text-xl font-bold">{stats.totalEnfants}</p>
+              </div>
+              <div className="rounded-md border bg-white p-3 text-sm">
+                <p className="text-muted-foreground">Total adultes</p>
+                <p className="text-xl font-bold">{stats.totalAdultes}</p>
+              </div>
+              <div className="rounded-md border bg-white p-3 text-sm">
+                <p className="text-muted-foreground">Orphelins</p>
+                <p className="text-xl font-bold">{stats.totalOrphelins}</p>
+              </div>
+              <div className="rounded-md border bg-white p-3 text-sm">
+                <p className="text-muted-foreground">Répartition H/F</p>
+                <p className="font-medium">
+                  {stats.byGenre.map((g) => `${g.genre}: ${g.count}`).join(" • ") || "—"}
+                </p>
+              </div>
+            </div>
+          ) : null}
+          {stats?.byClasseEcoleDimanche?.length ? (
+            <div className="rounded-md border bg-white p-3 text-sm">
+              <p className="mb-1 font-medium text-cma-navy">Nombre par classe</p>
+              <p className="text-muted-foreground">
+                {stats.byClasseEcoleDimanche
+                  .map((c) => `${c.classe ?? "Non définie"}: ${c.count}`)
+                  .join(" • ")}
+              </p>
+            </div>
+          ) : null}
           <div className="rounded-md border border-border bg-white">
             <Table>
               <TableHeader>
@@ -133,11 +248,14 @@ export function FidelesPage() {
                   <TableHead>Photo</TableHead>
                   <TableHead>Code</TableHead>
                   <TableHead>Nom</TableHead>
+                  <TableHead>Catégorie</TableHead>
+                  <TableHead>Classe</TableHead>
                   <TableHead>Genre</TableHead>
                   <TableHead>Zone</TableHead>
                   <TableHead>Activité</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead>Statut</TableHead>
+                  {canEdit ? <TableHead>Action</TableHead> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -163,6 +281,10 @@ export function FidelesPage() {
                       </Link>
                     </TableCell>
                     <TableCell>{f.nomPrenoms}</TableCell>
+                    <TableCell>
+                      {f.categorie === "ECOLE_DIMANCHE" ? "École du Dimanche" : "Adulte"}
+                    </TableCell>
+                    <TableCell>{f.classeEcoleDimanche ?? "—"}</TableCell>
                     <TableCell>{f.genre}</TableCell>
                     <TableCell>{f.zone ?? "—"}</TableCell>
                     <TableCell className="max-w-[140px] truncate">
@@ -177,6 +299,18 @@ export function FidelesPage() {
                         {f.estBaptise ? <Badge variant="outline">Baptisé</Badge> : null}
                       </div>
                     </TableCell>
+                    {canEdit ? (
+                      <TableCell>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => onDelete(f.id)}
+                        >
+                          Supprimer
+                        </Button>
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>

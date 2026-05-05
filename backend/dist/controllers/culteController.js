@@ -3,6 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getById = getById;
 exports.list = list;
 exports.create = create;
+exports.updateDetails = updateDetails;
+exports.remove = remove;
 exports.getPresences = getPresences;
 exports.postPresences = postPresences;
 const prisma_1 = require("../prisma");
@@ -16,6 +18,12 @@ const culteBody = zod_1.z.object({
     predicateur: zod_1.z.string().optional().nullable(),
     theme: zod_1.z.string().optional().nullable(),
     observations: zod_1.z.string().optional().nullable(),
+});
+const culteDetailsBody = zod_1.z.object({
+    predicateur: zod_1.z.string().optional().nullable(),
+    dirigeant: zod_1.z.string().optional().nullable(),
+    nbPresents: zod_1.z.number().int().nonnegative().optional().nullable(),
+    nbVisiteurs: zod_1.z.number().int().nonnegative().optional().nullable(),
 });
 const presencesBody = zod_1.z.object({
     fideleIds: zod_1.z.array(zod_1.z.number().int().positive()),
@@ -48,8 +56,18 @@ async function list(req, res) {
             },
         }),
     ]);
+    const offrandesAgg = await prisma_1.prisma.offrande.groupBy({
+        by: ["culteId"],
+        where: { culteId: { in: items.map((i) => i.id) } },
+        _sum: { montant: true },
+    });
+    const totalByCulteId = new Map(offrandesAgg.map((o) => [o.culteId, o._sum.montant ?? 0]));
+    const data = items.map((i) => ({
+        ...i,
+        totalOffrandes: totalByCulteId.get(i.id) ?? 0,
+    }));
     return res.json({
-        data: items,
+        data,
         meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
 }
@@ -62,6 +80,35 @@ async function create(req, res) {
         },
     });
     return res.status(201).json(c);
+}
+async function updateDetails(req, res) {
+    const id = Number(req.params.id);
+    const body = culteDetailsBody.parse(req.body);
+    try {
+        const c = await prisma_1.prisma.culte.update({
+            where: { id },
+            data: {
+                predicateur: body.predicateur ?? undefined,
+                dirigeant: body.dirigeant ?? undefined,
+                nbPresents: body.nbPresents ?? undefined,
+                nbVisiteurs: body.nbVisiteurs ?? undefined,
+            },
+        });
+        return res.json(c);
+    }
+    catch {
+        return res.status(404).json({ message: "Culte introuvable" });
+    }
+}
+async function remove(req, res) {
+    const id = Number(req.params.id);
+    try {
+        await prisma_1.prisma.culte.delete({ where: { id } });
+        return res.status(204).send();
+    }
+    catch {
+        return res.status(404).json({ message: "Culte introuvable" });
+    }
 }
 async function getPresences(req, res) {
     const culteId = Number(req.params.id);

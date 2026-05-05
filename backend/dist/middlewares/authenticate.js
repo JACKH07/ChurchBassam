@@ -7,6 +7,29 @@ exports.authenticate = authenticate;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const prisma_1 = require("../prisma");
 async function authenticate(req, res, next) {
+    if (process.env.DISABLE_AUTH === "1" || process.env.DISABLE_AUTH === "true") {
+        try {
+            const admin = await prisma_1.prisma.user.findFirst({
+                where: { role: "SUPER_ADMIN", isActive: true },
+                orderBy: { id: "asc" },
+            });
+            if (!admin) {
+                return res.status(503).json({
+                    message: "Mode sans connexion : créez un administrateur (npm run db:seed ou db:set-admin-password dans backend/).",
+                });
+            }
+            req.auth = {
+                userId: admin.id,
+                email: admin.email,
+                role: admin.role,
+            };
+            return next();
+        }
+        catch (e) {
+            console.error(e);
+            return res.status(503).json({ message: "Base de données inaccessible." });
+        }
+    }
     const header = req.headers.authorization;
     const token = header?.startsWith("Bearer ") ? header.slice(7) : null;
     if (!token) {

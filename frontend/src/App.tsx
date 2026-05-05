@@ -24,6 +24,7 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/inscription" element={<FideleFormPage />} />
           <Route element={<RequireAuth />}>
             <Route path="/membre" element={<MembrePage />} />
           </Route>

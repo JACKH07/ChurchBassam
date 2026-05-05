@@ -49,8 +49,19 @@ const excelFidele_1 = require("../services/excelFidele");
 const fidele_1 = require("../schemas/fidele");
 async function nextCodeMembre() {
     const year = new Date().getFullYear();
-    const count = await prisma_1.prisma.fidele.count();
-    return `CMA-GB-${year}-${String(count + 1).padStart(5, "0")}`;
+    let seq = (await prisma_1.prisma.fidele.count()) + 1;
+    // Evite les collisions si des codes ont été importés/supprimés
+    // et que le compteur simple count()+1 retombe sur un code existant.
+    while (true) {
+        const candidate = `CMA-GB-${year}-${String(seq).padStart(5, "0")}`;
+        const exists = await prisma_1.prisma.fidele.findUnique({
+            where: { codeMembre: candidate },
+            select: { id: true },
+        });
+        if (!exists)
+            return candidate;
+        seq += 1;
+    }
 }
 async function list(req, res) {
     const q = fidele_1.fideleListQuerySchema.parse(req.query);
@@ -61,6 +72,10 @@ async function list(req, res) {
             { codeMembre: { contains: q.search } },
         ];
     }
+    if (q.categorie)
+        where.categorie = q.categorie;
+    if (q.classeEcoleDimanche)
+        where.classeEcoleDimanche = q.classeEcoleDimanche;
     if (q.zone)
         where.zone = q.zone;
     if (q.genre)
@@ -92,10 +107,18 @@ async function list(req, res) {
     });
 }
 async function stats(_req, res) {
-    const [totalMembres, totalActifs, byGenre, zones, statutsMat, bapt, activites1,] = await Promise.all([
+    const [totalMembres, totalActifs, totalEnfants, totalAdultes, totalOrphelins, byGenre, byClasseEcoleDimanche, zones, statutsMat, bapt, activites1,] = await Promise.all([
         prisma_1.prisma.fidele.count(),
         prisma_1.prisma.fidele.count({ where: { estActif: true } }),
+        prisma_1.prisma.fidele.count({ where: { categorie: "ECOLE_DIMANCHE" } }),
+        prisma_1.prisma.fidele.count({ where: { categorie: "ADULTE" } }),
+        prisma_1.prisma.fidele.count({ where: { categorie: "ECOLE_DIMANCHE", statutFamilialEnfant: "ORPHELIN" } }),
         prisma_1.prisma.fidele.groupBy({ by: ["genre"], _count: { _all: true } }),
+        prisma_1.prisma.fidele.groupBy({
+            by: ["classeEcoleDimanche"],
+            _count: { _all: true },
+            where: { categorie: "ECOLE_DIMANCHE", classeEcoleDimanche: { not: null } },
+        }),
         prisma_1.prisma.fidele.groupBy({
             by: ["zone"],
             _count: { _all: true },
@@ -119,7 +142,14 @@ async function stats(_req, res) {
     return res.json({
         totalMembres,
         totalActifs,
+        totalEnfants,
+        totalAdultes,
+        totalOrphelins,
         byGenre: byGenre.map((g) => ({ genre: g.genre, count: g._count._all })),
+        byClasseEcoleDimanche: byClasseEcoleDimanche.map((c) => ({
+            classe: c.classeEcoleDimanche,
+            count: c._count._all,
+        })),
         byZone: zones.map((z) => ({ zone: z.zone, count: z._count._all })),
         byStatutMatrimonial: statutsMat.map((s) => ({
             statut: s.statutMatrimonial,
@@ -162,11 +192,19 @@ async function create(req, res) {
     const f = await prisma_1.prisma.fidele.create({
         data: {
             codeMembre,
+            categorie: rest.categorie ?? "ADULTE",
             nomPrenoms: rest.nomPrenoms,
             genre: rest.genre,
             contact: rest.contact ?? undefined,
             email: rest.email ?? undefined,
             dateNaissance: rest.dateNaissance ?? undefined,
+            statutFamilialEnfant: rest.statutFamilialEnfant ?? undefined,
+            orphelinDetail: rest.orphelinDetail ?? undefined,
+            classeEcoleDimanche: rest.classeEcoleDimanche ?? undefined,
+            responsableClasse: rest.responsableClasse ?? undefined,
+            parentNomTuteur: rest.parentNomTuteur ?? undefined,
+            parentContact: rest.parentContact ?? undefined,
+            parentAdresse: rest.parentAdresse ?? undefined,
             lieuNaissance: rest.lieuNaissance ?? undefined,
             profession: rest.profession ?? undefined,
             statutProfessionnel: rest.statutProfessionnel ?? undefined,
@@ -200,6 +238,8 @@ async function update(req, res) {
         const data = {};
         if (body.nomPrenoms !== undefined)
             data.nomPrenoms = body.nomPrenoms;
+        if (body.categorie !== undefined)
+            data.categorie = body.categorie;
         if (body.genre !== undefined)
             data.genre = body.genre;
         if (body.contact !== undefined)
@@ -208,6 +248,20 @@ async function update(req, res) {
             data.email = body.email;
         if (body.dateNaissance !== undefined)
             data.dateNaissance = body.dateNaissance;
+        if (body.statutFamilialEnfant !== undefined)
+            data.statutFamilialEnfant = body.statutFamilialEnfant;
+        if (body.orphelinDetail !== undefined)
+            data.orphelinDetail = body.orphelinDetail;
+        if (body.classeEcoleDimanche !== undefined)
+            data.classeEcoleDimanche = body.classeEcoleDimanche;
+        if (body.responsableClasse !== undefined)
+            data.responsableClasse = body.responsableClasse;
+        if (body.parentNomTuteur !== undefined)
+            data.parentNomTuteur = body.parentNomTuteur;
+        if (body.parentContact !== undefined)
+            data.parentContact = body.parentContact;
+        if (body.parentAdresse !== undefined)
+            data.parentAdresse = body.parentAdresse;
         if (body.lieuNaissance !== undefined)
             data.lieuNaissance = body.lieuNaissance;
         if (body.profession !== undefined)

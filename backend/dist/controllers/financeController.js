@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.offrandesParCulte = offrandesParCulte;
 exports.createOffrande = createOffrande;
+exports.deleteOffrande = deleteOffrande;
 exports.listCotisations = listCotisations;
 exports.createCotisation = createCotisation;
 exports.listDons = listDons;
@@ -63,6 +64,16 @@ async function createOffrande(req, res) {
     const body = offrandeBody.parse(req.body);
     const o = await prisma_1.prisma.offrande.create({ data: body });
     return res.status(201).json(o);
+}
+async function deleteOffrande(req, res) {
+    const id = Number(req.params.id);
+    try {
+        await prisma_1.prisma.offrande.delete({ where: { id } });
+        return res.status(204).send();
+    }
+    catch {
+        return res.status(404).json({ message: "Offrande introuvable" });
+    }
 }
 async function listCotisations(req, res) {
     const annee = req.query.annee ? Number(req.query.annee) : new Date().getFullYear();

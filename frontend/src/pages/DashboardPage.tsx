@@ -20,6 +20,16 @@ import {
 
 const COLORS = ["#1B3A6B", "#D4A017", "#2E7D32", "#C62828", "#6A1B9A"];
 
+function cleanLabel(value: string | null | undefined) {
+  const v = (value ?? "").trim();
+  if (!v) return "Non renseigné";
+  return v.replace(/\s+/g, " ");
+}
+
+function shortLabel(value: string, max = 18) {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
 export function DashboardPage() {
   const [summary, setSummary] = useState<{
     kpi: {
@@ -72,13 +82,17 @@ export function DashboardPage() {
       count: z.count,
     })) ?? [];
 
-  const matData =
-    (stats?.byStatutMatrimonial as { statut: string | null; count: number }[] | undefined)?.map(
-      (m) => ({
-        name: m.statut ?? "—",
-        count: m.count,
-      })
-    ) ?? [];
+  const matRaw =
+    (stats?.byStatutMatrimonial as { statut: string | null; count: number }[] | undefined) ?? [];
+  const matSorted = [...matRaw]
+    .map((m) => ({ name: cleanLabel(m.statut), count: m.count }))
+    .sort((a, b) => b.count - a.count);
+  const topMat = matSorted.slice(0, 8);
+  const otherMatCount = matSorted.slice(8).reduce((s, x) => s + x.count, 0);
+  const matData = [
+    ...topMat.map((m) => ({ ...m, shortName: shortLabel(m.name) })),
+    ...(otherMatCount > 0 ? [{ name: "Autres", shortName: "Autres", count: otherMatCount }] : []),
+  ];
 
   const baptData =
     (stats?.baptemes as { estBaptise: boolean; count: number }[] | undefined)?.map((b) => ({
@@ -99,6 +113,9 @@ export function DashboardPage() {
   }
 
   const k = summary.kpi;
+  const totalAdultes = (stats.totalAdultes as number | undefined) ?? 0;
+  const totalEnfants = (stats.totalEnfants as number | undefined) ?? 0;
+  const totalOrphelins = (stats.totalOrphelins as number | undefined) ?? 0;
 
   return (
     <div className="space-y-8">
@@ -109,7 +126,7 @@ export function DashboardPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -152,6 +169,29 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-bold text-cma-navy">{k.evenementsAVenir}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Adultes (Temple)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-3xl font-bold text-cma-navy">{totalAdultes}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              École du Dimanche
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-3xl font-bold text-cma-navy">{totalEnfants}</p>
+            <p className="text-xs text-muted-foreground">
+              Orphelins : {totalOrphelins}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -226,9 +266,14 @@ export function DashboardPage() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={matData}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" interval={0} angle={-20} textAnchor="end" height={60} />
+                <XAxis dataKey="shortName" interval={0} angle={-15} textAnchor="end" height={70} />
                 <YAxis />
-                <Tooltip />
+                <Tooltip
+                  formatter={(value) => [value, "Nombre"]}
+                  labelFormatter={(_, payload) =>
+                    payload?.[0]?.payload?.name ?? ""
+                  }
+                />
                 <Bar dataKey="count" fill="#D4A017" />
               </BarChart>
             </ResponsiveContainer>

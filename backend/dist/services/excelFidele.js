@@ -43,6 +43,7 @@ const COLUMN_MAP = {
     GENRE: "genre",
     CONTACT: "contact",
     "DATE DE NAISSANCE": "dateNaissance",
+    ANNIVERSAIRE: "anniversaire",
     "LIEU DE NAISSANCE": "lieuNaissance",
     PROFESSION: "profession",
     STATUT: "statutProfessionnel",
@@ -108,9 +109,15 @@ function parseWorkbookRows(workbook) {
                 continue;
             mapped[field] = val;
         }
-        const nomPrenoms = mapped.nomPrenoms != null ? String(mapped.nomPrenoms).trim() : "";
-        if (!nomPrenoms)
-            continue;
+        const dateNaissance = parseDate(mapped.dateNaissance) ?? parseDate(mapped.anniversaire);
+        let nomPrenoms = mapped.nomPrenoms != null ? String(mapped.nomPrenoms).trim() : "";
+        if (!nomPrenoms) {
+            const c = parseContact(mapped.contact);
+            if (c)
+                nomPrenoms = `À compléter (${c})`;
+            else
+                continue;
+        }
         const g = String(mapped.genre ?? "M").trim().toUpperCase();
         const genre = g === "F" ? "F" : "M";
         const baptVal = mapped.estBaptise;
@@ -118,11 +125,13 @@ function parseWorkbookRows(workbook) {
             String(baptVal ?? "")
                 .toLowerCase()
                 .includes("oui");
+        const numeroCarteRaw = mapped.numeroCarte != null ? String(mapped.numeroCarte).trim() : null;
+        const numeroCarte = numeroCarteRaw && numeroCarteRaw !== "/" ? numeroCarteRaw : null;
         result.push({
             nomPrenoms,
             genre,
             contact: parseContact(mapped.contact),
-            dateNaissance: parseDate(mapped.dateNaissance),
+            dateNaissance,
             lieuNaissance: mapped.lieuNaissance != null ? String(mapped.lieuNaissance) : null,
             profession: mapped.profession != null ? String(mapped.profession) : null,
             statutProfessionnel: mapped.statutProfessionnel != null ? String(mapped.statutProfessionnel) : null,
@@ -134,7 +143,7 @@ function parseWorkbookRows(workbook) {
             activiteReligieuse2: mapped.activiteReligieuse2 != null ? String(mapped.activiteReligieuse2) : null,
             ancienneCommunaute: mapped.ancienneCommunaute != null ? String(mapped.ancienneCommunaute) : null,
             ancienneteCma: parseIntField(mapped.ancienneteCma),
-            numeroCarte: mapped.numeroCarte != null ? String(mapped.numeroCarte) : null,
+            numeroCarte,
             lieuResidence: mapped.lieuResidence != null ? String(mapped.lieuResidence) : null,
             zone: mapped.zone != null ? String(mapped.zone) : null,
         });
@@ -148,10 +157,15 @@ async function upsertFidelesFromRows(prisma, rows, yearForCode) {
     for (const data of rows) {
         index += 1;
         const codeMembre = `CMA-GB-${yearForCode}-${String(index).padStart(5, "0")}`;
+        const orWhere = [
+            { nomPrenoms: data.nomPrenoms },
+            { codeMembre },
+        ];
+        if (data.numeroCarte) {
+            orWhere.push({ numeroCarte: data.numeroCarte });
+        }
         const existing = await prisma.fidele.findFirst({
-            where: {
-                OR: [{ nomPrenoms: data.nomPrenoms }, { codeMembre }],
-            },
+            where: { OR: orWhere },
         });
         const payload = {
             nomPrenoms: data.nomPrenoms,

@@ -43,25 +43,49 @@ export async function stats(req: Request, res: Response) {
 /** Séries 12 derniers mois pour graphique dashboard */
 export async function series12Mois(_req: Request, res: Response) {
   const now = new Date();
-  const series: { mois: string; annee: number; moisIndex: number; presents: number; cultes: number }[] = [];
+  const first = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+  const rows = await prisma.$queryRaw<
+    { annee: number; moisIndex: number; presents: bigint; cultes: bigint }[]
+  >`
+    SELECT
+      YEAR(c.date) AS annee,
+      MONTH(c.date) AS moisIndex,
+      SUM(CASE WHEN p.present = true THEN 1 ELSE 0 END) AS presents,
+      COUNT(DISTINCT c.id) AS cultes
+    FROM Culte c
+    LEFT JOIN Presence p ON p.culteId = c.id
+    WHERE c.date >= ${first}
+      AND c.date < ${last}
+    GROUP BY YEAR(c.date), MONTH(c.date)
+    ORDER BY YEAR(c.date), MONTH(c.date)
+  `;
+
+  const map = new Map(
+    rows.map((r) => [
+      `${r.annee}-${r.moisIndex}`,
+      { presents: Number(r.presents ?? 0), cultes: Number(r.cultes ?? 0) },
+    ])
+  );
+
+  const series: {
+    mois: string;
+    annee: number;
+    moisIndex: number;
+    presents: number;
+    cultes: number;
+  }[] = [];
   for (let i = 11; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const start = new Date(d.getFullYear(), d.getMonth(), 1);
-    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
-    const cultes = await prisma.culte.findMany({
-      where: { date: { gte: start, lte: end } },
-      select: { id: true },
-    });
-    const ids = cultes.map((c) => c.id);
-    const count = await prisma.presence.count({
-      where: { culteId: { in: ids }, present: true },
-    });
+    const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
+    const hit = map.get(key);
     series.push({
-      mois: start.toLocaleString("fr-FR", { month: "short" }),
-      annee: start.getFullYear(),
-      moisIndex: start.getMonth() + 1,
-      presents: count,
-      cultes: cultes.length,
+      mois: d.toLocaleString("fr-FR", { month: "short" }),
+      annee: d.getFullYear(),
+      moisIndex: d.getMonth() + 1,
+      presents: hit?.presents ?? 0,
+      cultes: hit?.cultes ?? 0,
     });
   }
   return res.json(series);

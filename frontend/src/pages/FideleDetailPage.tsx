@@ -18,11 +18,19 @@ import { formatDateFR, formatFCFA } from "@/lib/utils";
 type FideleDetail = {
   id: number;
   codeMembre: string;
+  categorie: "ECOLE_DIMANCHE" | "ADULTE";
   nomPrenoms: string;
   genre: string;
   contact?: string | null;
   email?: string | null;
   dateNaissance?: string | null;
+  statutFamilialEnfant?: "ORPHELIN" | "A_UN_OU_DEUX_PARENTS" | null;
+  orphelinDetail?: string | null;
+  classeEcoleDimanche?: string | null;
+  responsableClasse?: string | null;
+  parentNomTuteur?: string | null;
+  parentContact?: string | null;
+  parentAdresse?: string | null;
   lieuNaissance?: string | null;
   profession?: string | null;
   statutProfessionnel?: string | null;
@@ -139,9 +147,20 @@ export function FideleDetailPage() {
         <TabsContent value="identite" className="space-y-2 rounded-lg border border-border bg-white p-4 text-sm">
           <dl className="grid gap-2 sm:grid-cols-2">
             <Dt label="Genre" v={f.genre} />
+            <Dt
+              label="Catégorie"
+              v={f.categorie === "ECOLE_DIMANCHE" ? "École du Dimanche" : "Adulte"}
+            />
             <Dt label="Contact" v={f.contact} />
             <Dt label="Email" v={f.email} />
             <Dt label="Naissance" v={formatDateFR(f.dateNaissance)} />
+            <Dt label="Statut familial enfant" v={f.statutFamilialEnfant} />
+            <Dt label="Détail orphelin" v={f.orphelinDetail} />
+            <Dt label="Classe École du Dimanche" v={f.classeEcoleDimanche} />
+            <Dt label="Responsable de classe" v={f.responsableClasse} />
+            <Dt label="Parent/Tuteur" v={f.parentNomTuteur} />
+            <Dt label="Contact parent/tuteur" v={f.parentContact} />
+            <Dt label="Adresse parent/tuteur" v={f.parentAdresse} />
             <Dt label="Lieu naissance" v={f.lieuNaissance} />
             <Dt label="Profession" v={f.profession} />
             <Dt label="Statut pro." v={f.statutProfessionnel} />

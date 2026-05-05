@@ -37,6 +37,8 @@ export async function list(req: Request, res: Response) {
       { codeMembre: { contains: q.search } },
     ];
   }
+  if (q.categorie) where.categorie = q.categorie;
+  if (q.classeEcoleDimanche) where.classeEcoleDimanche = q.classeEcoleDimanche;
   if (q.zone) where.zone = q.zone;
   if (q.genre) where.genre = q.genre;
   if (q.statutMatrimonial) where.statutMatrimonial = q.statutMatrimonial;
@@ -53,8 +55,21 @@ export async function list(req: Request, res: Response) {
       skip: (q.page - 1) * q.limit,
       take: q.limit,
       orderBy: { nomPrenoms: "asc" },
-      include: {
-        departements: { include: { departement: true } },
+      // Sélection explicite: évite de lire des colonnes date corrompues
+      // (ex: createdAt = 0000-00-00) qui font échouer Prisma.
+      select: {
+        id: true,
+        codeMembre: true,
+        categorie: true,
+        classeEcoleDimanche: true,
+        nomPrenoms: true,
+        genre: true,
+        zone: true,
+        contact: true,
+        activiteReligieuse1: true,
+        estActif: true,
+        estBaptise: true,
+        photoUrl: true,
       },
     }),
   ]);
@@ -66,10 +81,22 @@ export async function list(req: Request, res: Response) {
 }
 
 export async function stats(_req: Request, res: Response) {
+  const byGenre = await prisma.$queryRaw<
+    { genre: "M" | "F"; count: bigint }[]
+  >`
+    SELECT genre, COUNT(*) AS count
+    FROM Fidele
+    WHERE genre IN ('M', 'F')
+    GROUP BY genre
+  `;
+
   const [
     totalMembres,
     totalActifs,
-    byGenre,
+    totalEnfants,
+    totalAdultes,
+    totalOrphelins,
+    byClasseEcoleDimanche,
     zones,
     statutsMat,
     bapt,
@@ -77,7 +104,14 @@ export async function stats(_req: Request, res: Response) {
   ] = await Promise.all([
     prisma.fidele.count(),
     prisma.fidele.count({ where: { estActif: true } }),
-    prisma.fidele.groupBy({ by: ["genre"], _count: { _all: true } }),
+    prisma.fidele.count({ where: { categorie: "ECOLE_DIMANCHE" } }),
+    prisma.fidele.count({ where: { categorie: "ADULTE" } }),
+    prisma.fidele.count({ where: { categorie: "ECOLE_DIMANCHE", statutFamilialEnfant: "ORPHELIN" } }),
+    prisma.fidele.groupBy({
+      by: ["classeEcoleDimanche"],
+      _count: { _all: true },
+      where: { categorie: "ECOLE_DIMANCHE", classeEcoleDimanche: { not: null } },
+    }),
     prisma.fidele.groupBy({
       by: ["zone"],
       _count: { _all: true },
@@ -103,7 +137,14 @@ export async function stats(_req: Request, res: Response) {
   return res.json({
     totalMembres,
     totalActifs,
-    byGenre: byGenre.map((g) => ({ genre: g.genre, count: g._count._all })),
+    totalEnfants,
+    totalAdultes,
+    totalOrphelins,
+    byGenre: byGenre.map((g) => ({ genre: g.genre, count: Number(g.count) })),
+    byClasseEcoleDimanche: byClasseEcoleDimanche.map((c) => ({
+      classe: c.classeEcoleDimanche,
+      count: c._count._all,
+    })),
     byZone: zones.map((z) => ({ zone: z.zone, count: z._count._all })),
     byStatutMatrimonial: statutsMat.map((s) => ({
       statut: s.statutMatrimonial,
@@ -147,11 +188,19 @@ export async function create(req: Request, res: Response) {
   const f = await prisma.fidele.create({
     data: {
       codeMembre,
+      categorie: rest.categorie ?? "ADULTE",
       nomPrenoms: rest.nomPrenoms,
       genre: rest.genre,
       contact: rest.contact ?? undefined,
       email: rest.email ?? undefined,
       dateNaissance: rest.dateNaissance ?? undefined,
+      statutFamilialEnfant: rest.statutFamilialEnfant ?? undefined,
+      orphelinDetail: rest.orphelinDetail ?? undefined,
+      classeEcoleDimanche: rest.classeEcoleDimanche ?? undefined,
+      responsableClasse: rest.responsableClasse ?? undefined,
+      parentNomTuteur: rest.parentNomTuteur ?? undefined,
+      parentContact: rest.parentContact ?? undefined,
+      parentAdresse: rest.parentAdresse ?? undefined,
       lieuNaissance: rest.lieuNaissance ?? undefined,
       profession: rest.profession ?? undefined,
       statutProfessionnel: rest.statutProfessionnel ?? undefined,
@@ -185,10 +234,20 @@ export async function update(req: Request, res: Response) {
   try {
     const data: Prisma.FideleUpdateInput = {};
     if (body.nomPrenoms !== undefined) data.nomPrenoms = body.nomPrenoms;
+    if (body.categorie !== undefined) data.categorie = body.categorie;
     if (body.genre !== undefined) data.genre = body.genre;
     if (body.contact !== undefined) data.contact = body.contact;
     if (body.email !== undefined) data.email = body.email;
     if (body.dateNaissance !== undefined) data.dateNaissance = body.dateNaissance;
+    if (body.statutFamilialEnfant !== undefined)
+      data.statutFamilialEnfant = body.statutFamilialEnfant;
+    if (body.orphelinDetail !== undefined) data.orphelinDetail = body.orphelinDetail;
+    if (body.classeEcoleDimanche !== undefined)
+      data.classeEcoleDimanche = body.classeEcoleDimanche;
+    if (body.responsableClasse !== undefined) data.responsableClasse = body.responsableClasse;
+    if (body.parentNomTuteur !== undefined) data.parentNomTuteur = body.parentNomTuteur;
+    if (body.parentContact !== undefined) data.parentContact = body.parentContact;
+    if (body.parentAdresse !== undefined) data.parentAdresse = body.parentAdresse;
     if (body.lieuNaissance !== undefined) data.lieuNaissance = body.lieuNaissance;
     if (body.profession !== undefined) data.profession = body.profession;
     if (body.statutProfessionnel !== undefined)
@@ -282,30 +341,24 @@ export async function anniversaires(req: Request, res: Response) {
   const mois = req.query.mois
     ? Number(req.query.mois)
     : new Date().getMonth() + 1;
-  const fideles = await prisma.fidele.findMany({
-    where: {
-      estActif: true,
-      dateNaissance: { not: null },
-    },
-    select: {
-      id: true,
-      codeMembre: true,
-      nomPrenoms: true,
-      dateNaissance: true,
-      photoUrl: true,
-      genre: true,
-    },
-  });
-  const filtered = fideles.filter((f) => {
-    if (!f.dateNaissance) return false;
-    return f.dateNaissance.getMonth() + 1 === mois;
-  });
-  filtered.sort((a, b) => {
-    const da = a.dateNaissance!.getDate();
-    const db = b.dateNaissance!.getDate();
-    return da - db;
-  });
-  return res.json(filtered);
+  const rows = await prisma.$queryRaw<
+    {
+      id: number;
+      codeMembre: string;
+      nomPrenoms: string;
+      dateNaissance: Date;
+      photoUrl: string | null;
+      genre: "M" | "F";
+    }[]
+  >`
+    SELECT id, codeMembre, nomPrenoms, dateNaissance, photoUrl, genre
+    FROM Fidele
+    WHERE estActif = true
+      AND dateNaissance IS NOT NULL
+      AND MONTH(dateNaissance) = ${mois}
+    ORDER BY DAY(dateNaissance) ASC
+  `;
+  return res.json(rows);
 }
 
 export async function uploadPhoto(req: Request, res: Response) {

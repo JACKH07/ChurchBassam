@@ -49,11 +49,19 @@ model EgliseInfo {
 model Fidele {
   id                    Int       @id @default(autoincrement())
   codeMembre            String    @unique
+  categorie             CategorieFidele @default(ADULTE)
   nomPrenoms            String
   genre                 Genre
   contact               String?
   email                 String?
   dateNaissance         DateTime?
+  statutFamilialEnfant  StatutFamilialEnfant?
+  orphelinDetail        String?
+  classeEcoleDimanche   String?
+  responsableClasse     String?
+  parentNomTuteur       String?
+  parentContact         String?
+  parentAdresse         String?
   lieuNaissance         String?
   profession            String?
   statutProfessionnel   String?
@@ -85,11 +93,30 @@ model Fidele {
   dons                  Don[]
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+
+  @@index([nomPrenoms])
+  @@index([categorie])
+  @@index([classeEcoleDimanche])
+  @@index([estActif, categorie])
+  @@index([zone])
+  @@index([genre])
+  @@index([statutMatrimonial])
+  @@index([dateNaissance])
 }
 
 enum Genre {
   M
   F
+}
+
+enum CategorieFidele {
+  ECOLE_DIMANCHE
+  ADULTE
+}
+
+enum StatutFamilialEnfant {
+  ORPHELIN
+  A_UN_OU_DEUX_PARENTS
 }
 
 model Departement {
@@ -144,6 +171,8 @@ model Culte {
   presences     Presence[]
   offrandes     Offrande[]
   createdAt     DateTime  @default(now())
+
+  @@index([date])
 }
 
 enum TypeCulte {
@@ -169,6 +198,7 @@ model Presence {
   createdAt DateTime  @default(now())
 
   @@unique([fideleId, culteId])
+  @@index([culteId, present])
 }
 
 model Offrande {
@@ -179,6 +209,8 @@ model Offrande {
   description String?
   culte       Culte     @relation(fields: [culteId], references: [id], onDelete: Cascade)
   createdAt   DateTime  @default(now())
+
+  @@index([culteId])
 }
 
 enum TypeOffrande {

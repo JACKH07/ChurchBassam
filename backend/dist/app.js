@@ -12,12 +12,42 @@ const path_1 = __importDefault(require("path"));
 const api_1 = __importDefault(require("./routes/api"));
 const errorHandler_1 = require("./middlewares/errorHandler");
 const upload_1 = require("./middlewares/upload");
+function allowedCorsOrigins() {
+    const primary = process.env.FRONTEND_URL || "http://localhost:5173";
+    const out = new Set();
+    for (const entry of [primary, ...(process.env.FRONTEND_URL_EXTRA || "").split(",")]) {
+        const u = entry.trim();
+        if (!u)
+            continue;
+        out.add(u);
+        try {
+            const url = new URL(u);
+            const port = url.port || (url.protocol === "https:" ? "443" : "80");
+            if (url.hostname === "localhost") {
+                out.add(`${url.protocol}//127.0.0.1:${port}`);
+            }
+            else if (url.hostname === "127.0.0.1") {
+                out.add(`${url.protocol}//localhost:${port}`);
+            }
+        }
+        catch {
+            /* ignore */
+        }
+    }
+    return out;
+}
 function createApp() {
     const app = (0, express_1.default)();
-    const frontend = process.env.FRONTEND_URL || "http://localhost:5173";
+    const corsOrigins = allowedCorsOrigins();
     (0, upload_1.ensureUploadDir)();
     app.use((0, cors_1.default)({
-        origin: frontend,
+        origin: (origin, callback) => {
+            if (!origin) {
+                callback(null, true);
+                return;
+            }
+            callback(null, corsOrigins.has(origin));
+        },
         credentials: true,
     }));
     if (process.env.NODE_ENV !== "production") {

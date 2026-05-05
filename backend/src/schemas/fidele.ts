@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { Genre } from "@prisma/client";
+import { CategorieFidele, Genre, StatutFamilialEnfant } from "@prisma/client";
 
 export const fideleCreateSchema = z.object({
+  categorie: z.nativeEnum(CategorieFidele).optional(),
   nomPrenoms: z.string().min(1),
   genre: z.nativeEnum(Genre),
   contact: z.string().optional().nullable(),
@@ -11,6 +12,13 @@ export const fideleCreateSchema = z.object({
     .nullable()
     .transform((v) => (v === "" ? null : v)),
   dateNaissance: z.coerce.date().optional().nullable(),
+  statutFamilialEnfant: z.nativeEnum(StatutFamilialEnfant).optional().nullable(),
+  orphelinDetail: z.string().optional().nullable(),
+  classeEcoleDimanche: z.string().optional().nullable(),
+  responsableClasse: z.string().optional().nullable(),
+  parentNomTuteur: z.string().optional().nullable(),
+  parentContact: z.string().optional().nullable(),
+  parentAdresse: z.string().optional().nullable(),
   lieuNaissance: z.string().optional().nullable(),
   profession: z.string().optional().nullable(),
   statutProfessionnel: z.string().optional().nullable(),
@@ -42,6 +50,8 @@ export const fideleListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().optional(),
+  categorie: z.nativeEnum(CategorieFidele).optional(),
+  classeEcoleDimanche: z.string().optional(),
   zone: z.string().optional(),
   genre: z.nativeEnum(Genre).optional(),
   statutMatrimonial: z.string().optional(),

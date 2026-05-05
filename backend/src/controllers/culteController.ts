@@ -29,9 +29,24 @@ export async function getById(req: Request, res: Response) {
   const id = Number(req.params.id);
   const c = await prisma.culte.findUnique({
     where: { id },
-    include: {
-      presences: { include: { fidele: true } },
-      offrandes: true,
+    select: {
+      id: true,
+      titre: true,
+      date: true,
+      predicateur: true,
+      dirigeant: true,
+      nbPresents: true,
+      nbVisiteurs: true,
+      presences: {
+        select: {
+          fideleId: true,
+          present: true,
+          fidele: { select: { nomPrenoms: true } },
+        },
+      },
+      offrandes: {
+        select: { id: true, montant: true, type: true },
+      },
     },
   });
   if (!c) return res.status(404).json({ message: "Culte introuvable" });
@@ -47,7 +62,14 @@ export async function list(req: Request, res: Response) {
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { date: "desc" },
-      include: {
+      select: {
+        id: true,
+        titre: true,
+        type: true,
+        date: true,
+        predicateur: true,
+        nbPresents: true,
+        nbVisiteurs: true,
         _count: { select: { presences: true, offrandes: true } },
       },
     }),
