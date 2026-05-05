@@ -1,0 +1,87 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getById = getById;
+exports.list = list;
+exports.create = create;
+exports.getPresences = getPresences;
+exports.postPresences = postPresences;
+const prisma_1 = require("../prisma");
+const client_1 = require("@prisma/client");
+const zod_1 = require("zod");
+const culteBody = zod_1.z.object({
+    titre: zod_1.z.string().min(1),
+    type: zod_1.z.nativeEnum(client_1.TypeCulte),
+    date: zod_1.z.coerce.date(),
+    lieu: zod_1.z.string().optional(),
+    predicateur: zod_1.z.string().optional().nullable(),
+    theme: zod_1.z.string().optional().nullable(),
+    observations: zod_1.z.string().optional().nullable(),
+});
+const presencesBody = zod_1.z.object({
+    fideleIds: zod_1.z.array(zod_1.z.number().int().positive()),
+    present: zod_1.z.boolean().default(true),
+});
+async function getById(req, res) {
+    const id = Number(req.params.id);
+    const c = await prisma_1.prisma.culte.findUnique({
+        where: { id },
+        include: {
+            presences: { include: { fidele: true } },
+            offrandes: true,
+        },
+    });
+    if (!c)
+        return res.status(404).json({ message: "Culte introuvable" });
+    return res.json(c);
+}
+async function list(req, res) {
+    const page = Number(req.query.page) || 1;
+    const limit = Math.min(Number(req.query.limit) || 20, 100);
+    const [total, items] = await Promise.all([
+        prisma_1.prisma.culte.count(),
+        prisma_1.prisma.culte.findMany({
+            skip: (page - 1) * limit,
+            take: limit,
+            orderBy: { date: "desc" },
+            include: {
+                _count: { select: { presences: true, offrandes: true } },
+            },
+        }),
+    ]);
+    return res.json({
+        data: items,
+        meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    });
+}
+async function create(req, res) {
+    const body = culteBody.parse(req.body);
+    const c = await prisma_1.prisma.culte.create({
+        data: {
+            ...body,
+            lieu: body.lieu ?? "Temple CMA Grand-Bassam",
+        },
+    });
+    return res.status(201).json(c);
+}
+async function getPresences(req, res) {
+    const culteId = Number(req.params.id);
+    const rows = await prisma_1.prisma.presence.findMany({
+        where: { culteId },
+        include: { fidele: true },
+    });
+    return res.json(rows);
+}
+async function postPresences(req, res) {
+    const culteId = Number(req.params.id);
+    const body = presencesBody.parse(req.body);
+    await prisma_1.prisma.$transaction(body.fideleIds.map((fideleId) => prisma_1.prisma.presence.upsert({
+        where: { fideleId_culteId: { fideleId, culteId } },
+        create: { fideleId, culteId, present: body.present },
+        update: { present: body.present },
+    })));
+    const list = await prisma_1.prisma.presence.findMany({
+        where: { culteId },
+        include: { fidele: true },
+    });
+    return res.json(list);
+}

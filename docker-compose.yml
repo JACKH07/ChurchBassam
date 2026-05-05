@@ -1,0 +1,67 @@
+services:
+  # MariaDB exposée sur 3307 (hôte) pour ne pas entrer en conflit avec un MySQL déjà installé sur 3306.
+  # Depuis l’hôte : mysql://churchbassam:churchbassam@127.0.0.1:3307/churchbassam
+  db:
+    image: mariadb:11
+    environment:
+      MYSQL_ROOT_PASSWORD: rootsecret
+      MYSQL_DATABASE: churchbassam
+      MYSQL_USER: churchbassam
+      MYSQL_PASSWORD: churchbassam
+    volumes:
+      - mysqldata:/var/lib/mysql
+    ports:
+      - "3307:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      PMA_USER: churchbassam
+      PMA_PASSWORD: churchbassam
+      UPLOAD_LIMIT: 64M
+    ports:
+      - "8081:80"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5000:5000"
+    volumes:
+      - uploads:/app/uploads
+    environment:
+      - DATABASE_URL=mysql://churchbassam:churchbassam@db:3306/churchbassam
+      - JWT_SECRET=${JWT_SECRET:-churchbassam_secret_key_change_me}
+      - JWT_EXPIRES_IN=7d
+      - PORT=5000
+      - FRONTEND_URL=http://localhost:8080
+      - UPLOAD_PATH=/app/uploads
+      - NODE_ENV=production
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysqldata:
+  uploads:

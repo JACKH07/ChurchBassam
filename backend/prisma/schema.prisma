@@ -1,0 +1,282 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  email         String    @unique
+  password      String
+  role          Role      @default(MEMBRE)
+  isActive      Boolean   @default(true)
+  fidele        Fidele?
+  annonces      Annonce[]
+  rapports      Rapport[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+enum Role {
+  SUPER_ADMIN
+  PASTEUR
+  ANCIEN
+  SECRETAIRE
+  TRESORIER
+  RESPONSABLE
+  MEMBRE
+}
+
+model Zone {
+  id        Int      @id @default(autoincrement())
+  nom       String   @unique
+  createdAt DateTime @default(now())
+}
+
+model EgliseInfo {
+  id        Int      @id @default(autoincrement())
+  nom       String   @default("CMA Grand-Bassam")
+  adresse   String?
+  logoUrl   String?
+  contact   String?
+  email     String?
+  updatedAt DateTime @updatedAt
+}
+
+model Fidele {
+  id                    Int       @id @default(autoincrement())
+  codeMembre            String    @unique
+  nomPrenoms            String
+  genre                 Genre
+  contact               String?
+  email                 String?
+  dateNaissance         DateTime?
+  lieuNaissance         String?
+  profession            String?
+  statutProfessionnel   String?
+  domaineActivite       String?
+  statutMatrimonial     String?
+  estBaptise            Boolean   @default(false)
+  anneeBapteme          Int?
+  activiteReligieuse1   String?
+  activiteReligieuse2   String?
+  ancienneCommunaute    String?
+  ancienneteCma         Int?
+  numeroCarte           String?
+  lieuResidence         String?
+  zone                  String?
+  photoUrl              String?
+  adresseComplete       String?
+  niveauEtudes          String?
+  groupeCellule         String?
+  responsabilite        String?
+  dateAdhesion          DateTime?
+  estActif              Boolean   @default(true)
+  notes                 String?
+  userId                Int?      @unique
+  user                  User?     @relation(fields: [userId], references: [id])
+  departements          FideleOnDepartement[]
+  departementsResponsable Departement[] @relation("DepartementResponsable")
+  presences             Presence[]
+  cotisations           Cotisation[]
+  dons                  Don[]
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+enum Genre {
+  M
+  F
+}
+
+model Departement {
+  id            Int       @id @default(autoincrement())
+  nom           String    @unique
+  description   String?
+  type          TypeDepartement
+  responsableId Int?
+  responsable   Fidele?   @relation("DepartementResponsable", fields: [responsableId], references: [id])
+  membres       FideleOnDepartement[]
+  activites     Activite[]
+  createdAt     DateTime  @default(now())
+}
+
+enum TypeDepartement {
+  CULTE_LOUANGE
+  JEUNESSE
+  FEMMES
+  HOMMES
+  INTERCESSION
+  EVANGELISATION
+  ENTRETIEN
+  ENSEIGNEMENT
+  DIACONIE
+  ADMINISTRATION
+  COMMUNICATION
+}
+
+model FideleOnDepartement {
+  fideleId      Int
+  departementId Int
+  role          String?
+  dateAdhesion  DateTime  @default(now())
+  fidele        Fidele    @relation(fields: [fideleId], references: [id], onDelete: Cascade)
+  departement   Departement @relation(fields: [departementId], references: [id], onDelete: Cascade)
+
+  @@id([fideleId, departementId])
+}
+
+model Culte {
+  id            Int       @id @default(autoincrement())
+  titre         String
+  type          TypeCulte
+  date          DateTime
+  lieu          String    @default("Temple CMA Grand-Bassam")
+  predicateur   String?
+  dirigeant     String?
+  nbPresents    Int?
+  nbVisiteurs   Int?
+  theme         String?
+  observations  String?
+  presences     Presence[]
+  offrandes     Offrande[]
+  createdAt     DateTime  @default(now())
+}
+
+enum TypeCulte {
+  CULTE_DIMANCHE
+  CULTE_SEMAINE
+  CULTE_PRIERE
+  CONVENTION
+  RETRAITE
+  EVANGELISATION
+  FUNERAILLE
+  MARIAGE
+  BAPTEME
+  AUTRE
+}
+
+model Presence {
+  id        Int       @id @default(autoincrement())
+  fideleId  Int
+  culteId   Int
+  present   Boolean   @default(true)
+  fidele    Fidele    @relation(fields: [fideleId], references: [id], onDelete: Cascade)
+  culte     Culte     @relation(fields: [culteId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@unique([fideleId, culteId])
+}
+
+model Offrande {
+  id          Int       @id @default(autoincrement())
+  culteId     Int
+  montant     Float
+  type        TypeOffrande
+  description String?
+  culte       Culte     @relation(fields: [culteId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+}
+
+enum TypeOffrande {
+  ORDINAIRE
+  DEDICACE
+  PROJET
+  MISSION
+  SPECIAL
+}
+
+model Cotisation {
+  id          Int       @id @default(autoincrement())
+  fideleId    Int
+  montant     Float
+  mois        Int
+  annee       Int
+  statut      StatutPaiement @default(EN_ATTENTE)
+  fidele      Fidele    @relation(fields: [fideleId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([fideleId, mois, annee])
+}
+
+model Don {
+  id          Int       @id @default(autoincrement())
+  fideleId    Int?
+  montant     Float
+  objet       String?
+  date        DateTime  @default(now())
+  fidele      Fidele?   @relation(fields: [fideleId], references: [id])
+}
+
+model DepenseEglise {
+  id           Int       @id @default(autoincrement())
+  libelle      String
+  montant      Float
+  categorie    String
+  date         DateTime  @default(now())
+  justificatif String?
+  approuvePar  Int?
+  createdAt    DateTime  @default(now())
+}
+
+enum StatutPaiement {
+  PAYE
+  EN_ATTENTE
+  RETARD
+}
+
+model Activite {
+  id            Int       @id @default(autoincrement())
+  titre         String
+  description   String?
+  type          String
+  dateDebut     DateTime
+  dateFin       DateTime?
+  lieu          String?
+  responsableId Int?
+  departementId Int?
+  departement   Departement? @relation(fields: [departementId], references: [id])
+  statut        StatutActivite @default(PLANIFIE)
+  createdAt     DateTime  @default(now())
+}
+
+enum StatutActivite {
+  PLANIFIE
+  EN_COURS
+  TERMINE
+  ANNULE
+}
+
+model Annonce {
+  id         Int       @id @default(autoincrement())
+  titre      String
+  contenu    String
+  auteurId   Int
+  auteur     User      @relation(fields: [auteurId], references: [id])
+  cible      String    @default("TOUS")
+  dateExpiry DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Rapport {
+  id          Int       @id @default(autoincrement())
+  titre       String
+  type        TypeRapport
+  periode     String
+  contenu     Json
+  genereParId Int
+  generePar   User      @relation(fields: [genereParId], references: [id])
+  createdAt   DateTime  @default(now())
+}
+
+enum TypeRapport {
+  MENSUEL
+  TRIMESTRIEL
+  ANNUEL
+  PRESENCES
+  FINANCES
+  MEMBRES
+}
