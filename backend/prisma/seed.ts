@@ -8,6 +8,10 @@ import {
   parseWorkbookRows,
   upsertFidelesFromRows,
 } from "../src/services/excelFidele";
+import {
+  COMMUNAUTES_ZONES,
+  normalizeCommunauteZone,
+} from "../src/constants/communautes";
 
 loadEnv({ path: path.resolve(__dirname, "..", ".env") });
 
@@ -28,9 +32,69 @@ const DEPARTEMENTS = [
   { nom: "Communication", type: "COMMUNICATION" },
 ] as const;
 
+async function syncCommunautes(prisma: PrismaClient) {
+  for (const nom of COMMUNAUTES_ZONES) {
+    await prisma.zone.upsert({
+      where: { nom },
+      create: { nom },
+      update: {},
+    });
+  }
+
+  const fideles = await prisma.fidele.findMany({
+    where: { zone: { not: null } },
+    select: { id: true, zone: true },
+  });
+  for (const f of fideles) {
+    if (!f.zone) continue;
+    const official = normalizeCommunauteZone(f.zone);
+    if (official && official !== f.zone) {
+      await prisma.fidele.update({
+        where: { id: f.id },
+        data: { zone: official },
+      });
+    }
+  }
+
+  const users = await prisma.user.findMany({
+    where: { communauteZone: { not: null } },
+    select: { id: true, communauteZone: true },
+  });
+  for (const u of users) {
+    if (!u.communauteZone) continue;
+    const official = normalizeCommunauteZone(u.communauteZone);
+    if (official && official !== u.communauteZone) {
+      await prisma.user.update({
+        where: { id: u.id },
+        data: { communauteZone: official },
+      });
+    }
+  }
+
+  const obsolete = await prisma.zone.findMany({
+    where: { nom: { notIn: [...COMMUNAUTES_ZONES] } },
+  });
+  for (const z of obsolete) {
+    const official = normalizeCommunauteZone(z.nom);
+    if (official) {
+      await prisma.fidele.updateMany({
+        where: { zone: z.nom },
+        data: { zone: official },
+      });
+      await prisma.user.updateMany({
+        where: { communauteZone: z.nom },
+        data: { communauteZone: official },
+      });
+    }
+    await prisma.zone.delete({ where: { id: z.id } }).catch(() => {
+      console.warn(`Zone obsolète non supprimée : ${z.nom}`);
+    });
+  }
+}
+
 async function seedDemoFideles(count: number) {
   const year = new Date().getFullYear();
-  const zones = ["Grand-Bassam", "Yaou"];
+  const zones = [...COMMUNAUTES_ZONES];
   for (let i = 1; i <= count; i++) {
     const code = `CMA-GB-${year}-${String(i).padStart(5, "0")}`;
     await prisma.fidele.upsert({
@@ -51,14 +115,41 @@ async function seedDemoFideles(count: number) {
 
 async function main() {
   const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "***SECRET-RETIRE***", 10);
+  const pasteurEmail = process.env.PASTEUR_EMAIL || "pasteur@churchbassam.cma";
+  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "superadmin@churchbassam.cma";
+
+  await prisma.user.upsert({
+    where: { email: pasteurEmail },
+    create: {
+      email: pasteurEmail,
+      password: hash,
+      role: "PASTEUR",
+      isActive: true,
+    },
+    update: { password: hash, role: "PASTEUR", isActive: true },
+  });
+
+  await prisma.user.upsert({
+    where: { email: superAdminEmail },
+    create: {
+      email: superAdminEmail,
+      password: hash,
+      role: "SUPER_ADMIN",
+      isActive: true,
+    },
+    update: { password: hash, role: "SUPER_ADMIN", isActive: true },
+  });
+
+  // Rétrocompatibilité : ancien e-mail admin → pasteur
   await prisma.user.upsert({
     where: { email: "admin@churchbassam.cma" },
     create: {
       email: "admin@churchbassam.cma",
       password: hash,
-      role: "SUPER_ADMIN",
+      role: "PASTEUR",
+      isActive: true,
     },
-    update: { password: hash },
+    update: { password: hash, role: "PASTEUR", isActive: true },
   });
 
   for (const d of DEPARTEMENTS) {
@@ -69,13 +160,7 @@ async function main() {
     });
   }
 
-  for (const nom of ["Grand-Bassam", "Yaou"]) {
-    await prisma.zone.upsert({
-      where: { nom },
-      create: { nom },
-      update: {},
-    });
-  }
+  await syncCommunautes(prisma);
 
   const existingInfo = await prisma.egliseInfo.findFirst();
   if (!existingInfo) {

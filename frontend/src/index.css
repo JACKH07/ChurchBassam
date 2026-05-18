@@ -4,6 +4,9 @@
 
 @layer base {
   :root {
+    /* Zone utile de la barre du bas + encoche / barre d’accueil iPhone */
+    --mobile-nav-bar: 4.75rem;
+    --mobile-nav-offset: calc(var(--mobile-nav-bar) + env(safe-area-inset-bottom, 0px));
     --background: 210 40% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
@@ -17,7 +20,48 @@
   }
 }
 
+html {
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-bottom: var(--mobile-nav-offset);
+}
+
 body {
   margin: 0;
+  overflow-x: hidden;
   font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+  /* Espace pour la barre de navigation mobile fixe — contenu entièrement visible en bas */
+  .app-main {
+    padding-bottom: calc(var(--mobile-nav-offset) + 0.75rem);
+  }
+
+  @media (min-width: 768px) {
+    .app-main {
+      padding-bottom: 0;
+    }
+  }
+
+  .page-heading {
+    @apply text-xl font-bold text-cma-navy sm:text-2xl;
+  }
+
+  .page-subtitle {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .form-row {
+    @apply flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end;
+  }
+
+  .table-shell {
+    @apply -mx-3 overflow-x-auto rounded-lg border bg-white sm:mx-0;
+  }
+
+  .login-links {
+    @apply mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-2 text-center text-xs text-muted-foreground;
+  }
 }

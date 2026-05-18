@@ -3,6 +3,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.offrandesParCulte = offrandesParCulte;
 exports.createOffrande = createOffrande;
 exports.deleteOffrande = deleteOffrande;
+exports.listOffrandes = listOffrandes;
+exports.deleteCotisation = deleteCotisation;
+exports.deleteDon = deleteDon;
+exports.deleteDepense = deleteDepense;
 exports.listCotisations = listCotisations;
 exports.createCotisation = createCotisation;
 exports.listDons = listDons;
@@ -73,6 +77,47 @@ async function deleteOffrande(req, res) {
     }
     catch {
         return res.status(404).json({ message: "Offrande introuvable" });
+    }
+}
+async function listOffrandes(req, res) {
+    const limit = Math.min(Number(req.query.limit) || 200, 500);
+    const items = await prisma_1.prisma.offrande.findMany({
+        take: limit,
+        orderBy: { createdAt: "desc" },
+        include: {
+            culte: { select: { id: true, titre: true, date: true } },
+        },
+    });
+    return res.json(items);
+}
+async function deleteCotisation(req, res) {
+    const id = Number(req.params.id);
+    try {
+        await prisma_1.prisma.cotisation.delete({ where: { id } });
+        return res.status(204).send();
+    }
+    catch {
+        return res.status(404).json({ message: "Cotisation introuvable" });
+    }
+}
+async function deleteDon(req, res) {
+    const id = Number(req.params.id);
+    try {
+        await prisma_1.prisma.don.delete({ where: { id } });
+        return res.status(204).send();
+    }
+    catch {
+        return res.status(404).json({ message: "Don introuvable" });
+    }
+}
+async function deleteDepense(req, res) {
+    const id = Number(req.params.id);
+    try {
+        await prisma_1.prisma.depenseEglise.delete({ where: { id } });
+        return res.status(204).send();
+    }
+    catch {
+        return res.status(404).json({ message: "Dépense introuvable" });
     }
 }
 async function listCotisations(req, res) {

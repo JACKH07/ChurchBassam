@@ -1,23 +1,30 @@
 import { Request, Response } from "express";
 import * as XLSX from "xlsx";
 import { prisma } from "../prisma";
+import { fideleWhereCommunaute } from "../utils/communauteScope";
 
 export async function exportExcel(req: Request, res: Response) {
   const culteId = req.query.culteId ? Number(req.query.culteId) : null;
   const mois = req.query.mois ? Number(req.query.mois) : new Date().getMonth() + 1;
   const annee = req.query.annee ? Number(req.query.annee) : new Date().getFullYear();
 
+  const fScope = fideleWhereCommunaute(req.auth!);
+  const fideleWhere = Object.keys(fScope).length > 0 ? fScope : undefined;
+
   let presences;
   if (culteId) {
     presences = await prisma.presence.findMany({
-      where: { culteId },
+      where: { culteId, ...(fideleWhere ? { fidele: fideleWhere } : {}) },
       include: { fidele: true, culte: true },
     });
   } else {
     const start = new Date(annee, mois - 1, 1);
     const end = new Date(annee, mois, 0, 23, 59, 59);
     presences = await prisma.presence.findMany({
-      where: { culte: { date: { gte: start, lte: end } } },
+      where: {
+        culte: { date: { gte: start, lte: end } },
+        ...(fideleWhere ? { fidele: fideleWhere } : {}),
+      },
       include: { fidele: true, culte: true },
     });
   }

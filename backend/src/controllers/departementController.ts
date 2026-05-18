@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma";
 import { TypeDepartement } from "@prisma/client";
 import { z } from "zod";
+import { fideleWhereCommunaute } from "../utils/communauteScope";
 
 const deptBody = z.object({
   nom: z.string().min(1),
@@ -45,8 +46,12 @@ export async function update(req: Request, res: Response) {
 
 export async function membres(req: Request, res: Response) {
   const id = Number(req.params.id);
+  const scope = fideleWhereCommunaute(req.auth!);
   const rows = await prisma.fideleOnDepartement.findMany({
-    where: { departementId: id },
+    where: {
+      departementId: id,
+      ...(Object.keys(scope).length > 0 ? { fidele: scope } : {}),
+    },
     include: { fidele: true },
   });
   return res.json(rows);
@@ -55,6 +60,16 @@ export async function membres(req: Request, res: Response) {
 export async function addMembreToDept(req: Request, res: Response) {
   const departementId = Number(req.params.id);
   const body = addMembre.parse(req.body);
+  const scope = fideleWhereCommunaute(req.auth!);
+  if (Object.keys(scope).length > 0) {
+    const inZone = await prisma.fidele.findFirst({
+      where: { id: body.fideleId, ...scope },
+      select: { id: true },
+    });
+    if (!inZone) {
+      return res.status(403).json({ message: "Ce fidèle n’appartient pas à votre communauté" });
+    }
+  }
   const row = await prisma.fideleOnDepartement.upsert({
     where: {
       fideleId_departementId: {
@@ -75,6 +90,16 @@ export async function addMembreToDept(req: Request, res: Response) {
 export async function removeMembre(req: Request, res: Response) {
   const departementId = Number(req.params.id);
   const fideleId = Number(req.params.fideleId);
+  const scope = fideleWhereCommunaute(req.auth!);
+  if (Object.keys(scope).length > 0) {
+    const inZone = await prisma.fidele.findFirst({
+      where: { id: fideleId, ...scope },
+      select: { id: true },
+    });
+    if (!inZone) {
+      return res.status(403).json({ message: "Ce fidèle n’appartient pas à votre communauté" });
+    }
+  }
   try {
     await prisma.fideleOnDepartement.delete({
       where: { fideleId_departementId: { fideleId, departementId } },

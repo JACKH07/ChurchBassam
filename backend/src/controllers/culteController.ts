@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma";
 import { TypeCulte } from "@prisma/client";
 import { z } from "zod";
+import { fideleWhereCommunaute } from "../utils/communauteScope";
 
 const culteBody = z.object({
   titre: z.string().min(1),
@@ -27,6 +28,7 @@ const presencesBody = z.object({
 
 export async function getById(req: Request, res: Response) {
   const id = Number(req.params.id);
+  const scope = fideleWhereCommunaute(req.auth!);
   const c = await prisma.culte.findUnique({
     where: { id },
     select: {
@@ -38,6 +40,7 @@ export async function getById(req: Request, res: Response) {
       nbPresents: true,
       nbVisiteurs: true,
       presences: {
+        where: Object.keys(scope).length > 0 ? { fidele: scope } : undefined,
         select: {
           fideleId: true,
           present: true,
@@ -134,8 +137,12 @@ export async function remove(req: Request, res: Response) {
 
 export async function getPresences(req: Request, res: Response) {
   const culteId = Number(req.params.id);
+  const scope = fideleWhereCommunaute(req.auth!);
   const rows = await prisma.presence.findMany({
-    where: { culteId },
+    where: {
+      culteId,
+      ...(Object.keys(scope).length > 0 ? { fidele: scope } : {}),
+    },
     include: { fidele: true },
   });
   return res.json(rows);
@@ -144,6 +151,17 @@ export async function getPresences(req: Request, res: Response) {
 export async function postPresences(req: Request, res: Response) {
   const culteId = Number(req.params.id);
   const body = presencesBody.parse(req.body);
+  const scope = fideleWhereCommunaute(req.auth!);
+  if (Object.keys(scope).length > 0) {
+    const ok = await prisma.fidele.count({
+      where: { id: { in: body.fideleIds }, ...scope },
+    });
+    if (ok !== body.fideleIds.length) {
+      return res.status(400).json({
+        message: "Un ou plusieurs fidèles ne font pas partie de votre communauté",
+      });
+    }
+  }
   await prisma.$transaction(
     body.fideleIds.map((fideleId) =>
       prisma.presence.upsert({

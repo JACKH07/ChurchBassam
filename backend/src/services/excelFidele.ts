@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { Genre, PrismaClient } from "@prisma/client";
 import * as path from "path";
+import { communauteZoneForStorage } from "../constants/communautes";
 
 const COLUMN_MAP: Record<string, string> = {
   "NOM ET PRENOMS": "nomPrenoms",
@@ -140,7 +141,10 @@ export function parseWorkbookRows(workbook: XLSX.WorkBook): ParsedFideleRow[] {
       ancienneteCma: parseIntField(mapped.ancienneteCma),
       numeroCarte,
       lieuResidence: mapped.lieuResidence != null ? String(mapped.lieuResidence) : null,
-      zone: mapped.zone != null ? String(mapped.zone) : null,
+      zone:
+        mapped.zone != null
+          ? communauteZoneForStorage(String(mapped.zone))
+          : null,
     });
   }
   return result;
@@ -185,7 +189,9 @@ export async function upsertFidelesFromRows(
       ancienneteCma: data.ancienneteCma ?? undefined,
       numeroCarte: data.numeroCarte ?? undefined,
       lieuResidence: data.lieuResidence ?? undefined,
-      zone: data.zone ?? undefined,
+      zone: data.zone
+        ? (communauteZoneForStorage(data.zone) ?? undefined)
+        : undefined,
     };
     if (existing) {
       await prisma.fidele.update({

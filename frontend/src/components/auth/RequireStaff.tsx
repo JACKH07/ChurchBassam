@@ -11,7 +11,7 @@ export function RequireStaff() {
     );
   }
   if (!user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/staff/login" replace />;
   }
   if (user.role === "MEMBRE") {
     return <Navigate to="/membre" replace />;

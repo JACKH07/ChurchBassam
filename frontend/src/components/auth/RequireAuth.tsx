@@ -11,7 +11,7 @@ export function RequireAuth() {
     );
   }
   if (!user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/staff/login" replace />;
   }
   return <Outlet />;
 }

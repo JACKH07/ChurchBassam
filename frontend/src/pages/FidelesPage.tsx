@@ -42,8 +42,10 @@ type FideleStats = {
 
 export function FidelesPage() {
   const { user } = useAuth();
+  const scopeZone = user?.communauteZone?.trim() ?? "";
   const canEdit = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE"]);
   const canImport = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE"]);
+  const canImportExcel = canImport && !scopeZone;
 
   const [search, setSearch] = useState("");
   const [categorie, setCategorie] = useState("");
@@ -140,10 +142,14 @@ export function FidelesPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-cma-navy">Fidèles</h2>
-          <p className="text-sm text-muted-foreground">Membres de l’église</p>
+          <p className="text-sm text-muted-foreground">
+            {scopeZone
+              ? `Membres de votre communauté (${scopeZone}) — même interface, données filtrées.`
+              : "Membres de l’église"}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canImport ? (
+          {canImportExcel ? (
             <>
               <Button variant="outline" asChild>
                 <label className="cursor-pointer">
@@ -155,6 +161,10 @@ export function FidelesPage() {
                 Exporter Excel
               </Button>
             </>
+          ) : canImport ? (
+            <Button variant="outline" type="button" onClick={exportXlsx}>
+              Exporter Excel
+            </Button>
           ) : null}
           {canEdit ? (
             <Button variant="gold" asChild>
@@ -164,9 +174,9 @@ export function FidelesPage() {
         </div>
       </div>
 
-      <form onSubmit={onSearch} className="flex gap-2 max-w-md">
+      <form onSubmit={onSearch} className="flex max-w-full flex-col gap-2 sm:max-w-3xl sm:flex-row sm:flex-wrap">
         <select
-          className="h-10 rounded-md border border-border px-3"
+          className="h-10 w-full rounded-md border border-border px-3 sm:w-auto"
           value={categorie}
           onChange={(e) => setCategorie(e.target.value)}
         >
@@ -241,7 +251,7 @@ export function FidelesPage() {
               </p>
             </div>
           ) : null}
-          <div className="rounded-md border border-border bg-white">
+          <div className="table-shell">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -301,14 +311,19 @@ export function FidelesPage() {
                     </TableCell>
                     {canEdit ? (
                       <TableCell>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => onDelete(f.id)}
-                        >
-                          Supprimer
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="button" size="sm" variant="outline" asChild>
+                            <Link to={`/fideles/${f.id}/edit`}>Modifier</Link>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => onDelete(f.id)}
+                          >
+                            Supprimer
+                          </Button>
+                        </div>
                       </TableCell>
                     ) : null}
                   </TableRow>

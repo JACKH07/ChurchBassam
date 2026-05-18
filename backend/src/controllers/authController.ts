@@ -1,12 +1,26 @@
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
+import { Role } from "@prisma/client";
 import { prisma } from "../prisma";
 import { signToken } from "../utils/authTokens";
-import { Role } from "@prisma/client";
+import { communauteZoneForStorage } from "../constants/communautes";
+import { ROLES_REGISTER } from "../constants/permissions";
+
+/** Rôles créables par le super admin depuis Paramètres (pas pasteur / super admin). */
+const ROLES_ASSIGNABLE_BY_SUPER_ADMIN: Role[] = [
+  Role.ANCIEN,
+  Role.SECRETAIRE,
+  Role.TRESORIER,
+  Role.RESPONSABLE,
+  Role.MEMBRE,
+];
+import type { UserMePayload, UserWithCommunauteFields } from "../types/userWithCommunaute";
 
 export async function login(req: Request, res: Response) {
   const { email, password } = req.body as { email: string; password: string };
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = (await prisma.user.findUnique({
+    where: { email },
+  })) as UserWithCommunauteFields | null;
   if (!user || !user.isActive) {
     return res.status(401).json({ message: "Identifiants invalides" });
   }
@@ -25,51 +39,88 @@ export async function login(req: Request, res: Response) {
       id: user.id,
       email: user.email,
       role: user.role,
+      communauteZone: user.communauteZone,
+      parentUserId: user.parentUserId,
     },
   });
 }
 
 export async function register(req: Request, res: Response) {
-  const { email, password, role, fideleId } = req.body as {
+  const {
+    email,
+    password,
+    role,
+    fideleId,
+    communauteZone,
+    parentUserId,
+  } = req.body as {
     email: string;
     password: string;
     role?: Role;
     fideleId?: number;
+    communauteZone?: string | null;
+    parentUserId?: number | null;
   };
   const requester = req.auth!;
-  if (requester.role !== Role.SUPER_ADMIN) {
+  if (!ROLES_REGISTER.includes(requester.role)) {
     return res.status(403).json({ message: "Permission refusée" });
   }
   const exists = await prisma.user.findUnique({ where: { email } });
   if (exists) {
     return res.status(409).json({ message: "Email déjà utilisé" });
   }
-  const hash = await bcrypt.hash(password, 10);
+  if (parentUserId != null) {
+    const parent = await prisma.user.findUnique({ where: { id: parentUserId } });
+    if (!parent) {
+      return res.status(400).json({ message: "Compte principal (parentUserId) introuvable" });
+    }
+  }
   const newRole = role ?? Role.MEMBRE;
-  const user = await prisma.user.create({
+  if (!ROLES_ASSIGNABLE_BY_SUPER_ADMIN.includes(newRole)) {
+    return res.status(400).json({
+      message:
+        "Ce rôle ne peut pas être créé ici. Les comptes pasteur et super administrateur se configurent via le seed ou les variables d'environnement.",
+    });
+  }
+  const hash = await bcrypt.hash(password, 10);
+  const zonePourSecretaire =
+    newRole === Role.SECRETAIRE && communauteZone != null
+      ? communauteZoneForStorage(String(communauteZone))
+      : null;
+  if (newRole === Role.SECRETAIRE && !zonePourSecretaire) {
+    return res.status(400).json({
+      message:
+        "Indiquez une communauté valide : GRAND BASSAM, YAOU ou MODESTE.",
+    });
+  }
+  const user = (await prisma.user.create({
     data: {
       email,
       password: hash,
       role: newRole,
+      ...(zonePourSecretaire ? { communauteZone: zonePourSecretaire } : {}),
+      ...(parentUserId != null ? { parentUser: { connect: { id: parentUserId } } } : {}),
       ...(fideleId
         ? {
             fidele: { connect: { id: fideleId } },
           }
         : {}),
     },
-  });
+  })) as UserWithCommunauteFields;
   return res.status(201).json({
     id: user.id,
     email: user.email,
     role: user.role,
+    communauteZone: user.communauteZone,
+    parentUserId: user.parentUserId,
   });
 }
 
 export async function me(req: Request, res: Response) {
-  const user = await prisma.user.findUnique({
+  const user = (await prisma.user.findUnique({
     where: { id: req.auth!.userId },
     include: { fidele: true },
-  });
+  })) as UserMePayload | null;
   if (!user) {
     return res.status(404).json({ message: "Utilisateur introuvable" });
   }
@@ -78,6 +129,8 @@ export async function me(req: Request, res: Response) {
     email: user.email,
     role: user.role,
     isActive: user.isActive,
+    communauteZone: user.communauteZone,
+    parentUserId: user.parentUserId,
     fidele: user.fidele,
   });
 }

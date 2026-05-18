@@ -3,53 +3,118 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useState,
   type ReactNode,
 } from "react";
+import api from "@/api/client";
 import { type Role } from "@/api/client";
 
-type User = {
+export type AuthUser = {
   id: number;
   email: string;
   role: Role;
-};
-
-/** Profil affiché dans l’interface (les API utilisent DISABLE_AUTH côté backend). */
-const DEFAULT_USER: User = {
-  id: 1,
-  email: "admin@churchbassam.cma",
-  role: "SUPER_ADMIN",
+  communauteZone?: string | null;
+  parentUserId?: number | null;
 };
 
 type AuthState = {
-  user: User | null;
+  user: AuthUser | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => void;
   refreshMe: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
 
+type LoginResponse = {
+  token: string;
+  user: {
+    id: number;
+    email: string;
+    role: Role;
+    communauteZone?: string | null;
+    parentUserId?: number | null;
+  };
+};
+
+type MeResponse = {
+  id: number;
+  email: string;
+  role: Role;
+  isActive: boolean;
+  communauteZone?: string | null;
+  parentUserId?: number | null;
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    localStorage.removeItem("token");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [token, setToken] = useState<string | null>(() =>
+    typeof window !== "undefined" ? localStorage.getItem("token") : null
+  );
+  const [loading, setLoading] = useState(true);
+
+  const refreshMe = useCallback(async () => {
+    try {
+      const { data } = await api.get<MeResponse>("/auth/me");
+      if (!data.isActive) {
+        localStorage.removeItem("token");
+        setUser(null);
+        setToken(null);
+        return;
+      }
+      setUser({
+        id: data.id,
+        email: data.email,
+        role: data.role,
+        communauteZone: data.communauteZone ?? null,
+        parentUserId: data.parentUserId ?? null,
+      });
+      setToken(localStorage.getItem("token"));
+    } catch {
+      localStorage.removeItem("token");
+      setUser(null);
+      setToken(null);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const refreshMe = useCallback(async () => {}, []);
+  useEffect(() => {
+    void refreshMe();
+  }, [refreshMe]);
 
-  const login = async (_email: string, _password: string) => DEFAULT_USER;
+  const login = useCallback(async (email: string, password: string) => {
+    const { data } = await api.post<LoginResponse>("/auth/login", {
+      email,
+      password,
+    });
+    localStorage.setItem("token", data.token);
+    setToken(data.token);
+    const u: AuthUser = {
+      id: data.user.id,
+      email: data.user.email,
+      role: data.user.role,
+      communauteZone: data.user.communauteZone ?? null,
+      parentUserId: data.user.parentUserId ?? null,
+    };
+    setUser(u);
+    return u;
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem("token");
-  };
+    setToken(null);
+    setUser(null);
+  }, []);
 
   return (
     <AuthContext.Provider
       value={{
-        user: DEFAULT_USER,
-        token: null,
-        loading: false,
+        user,
+        token,
+        loading,
         login,
         logout,
         refreshMe,

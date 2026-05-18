@@ -33,6 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.invalidateFideleStatsCache = invalidateFideleStatsCache;
 exports.list = list;
 exports.stats = stats;
 exports.getById = getById;
@@ -47,6 +48,19 @@ const XLSX = __importStar(require("xlsx"));
 const prisma_1 = require("../prisma");
 const excelFidele_1 = require("../services/excelFidele");
 const fidele_1 = require("../schemas/fidele");
+const communauteScope_1 = require("../utils/communauteScope");
+const client_1 = require("@prisma/client");
+const STATS_CACHE_TTL_MS = 30_000;
+let fideleStatsCache = null;
+function fideleStatsCacheKey(auth) {
+    if (auth.role === client_1.Role.SECRETAIRE && auth.communauteZone?.trim()) {
+        return `z:${auth.communauteZone.trim()}`;
+    }
+    return "all";
+}
+function invalidateFideleStatsCache() {
+    fideleStatsCache = null;
+}
 async function nextCodeMembre() {
     const year = new Date().getFullYear();
     let seq = (await prisma_1.prisma.fidele.count()) + 1;
@@ -65,30 +79,31 @@ async function nextCodeMembre() {
 }
 async function list(req, res) {
     const q = fidele_1.fideleListQuerySchema.parse(req.query);
-    const where = {};
+    const base = {};
     if (q.search) {
-        where.OR = [
+        base.OR = [
             { nomPrenoms: { contains: q.search } },
             { codeMembre: { contains: q.search } },
         ];
     }
     if (q.categorie)
-        where.categorie = q.categorie;
+        base.categorie = q.categorie;
     if (q.classeEcoleDimanche)
-        where.classeEcoleDimanche = q.classeEcoleDimanche;
+        base.classeEcoleDimanche = q.classeEcoleDimanche;
     if (q.zone)
-        where.zone = q.zone;
+        base.zone = q.zone;
     if (q.genre)
-        where.genre = q.genre;
+        base.genre = q.genre;
     if (q.statutMatrimonial)
-        where.statutMatrimonial = q.statutMatrimonial;
+        base.statutMatrimonial = q.statutMatrimonial;
     if (q.estBaptise !== undefined)
-        where.estBaptise = q.estBaptise;
+        base.estBaptise = q.estBaptise;
     if (q.estActif !== undefined)
-        where.estActif = q.estActif;
+        base.estActif = q.estActif;
     if (q.departementId) {
-        where.departements = { some: { departementId: q.departementId } };
+        base.departements = { some: { departementId: q.departementId } };
     }
+    const where = (0, communauteScope_1.mergeFideleWhere)(base, req.auth);
     const [total, items] = await Promise.all([
         prisma_1.prisma.fidele.count({ where }),
         prisma_1.prisma.fidele.findMany({
@@ -96,8 +111,21 @@ async function list(req, res) {
             skip: (q.page - 1) * q.limit,
             take: q.limit,
             orderBy: { nomPrenoms: "asc" },
-            include: {
-                departements: { include: { departement: true } },
+            // Sélection explicite: évite de lire des colonnes date corrompues
+            // (ex: createdAt = 0000-00-00) qui font échouer Prisma.
+            select: {
+                id: true,
+                codeMembre: true,
+                categorie: true,
+                classeEcoleDimanche: true,
+                nomPrenoms: true,
+                genre: true,
+                zone: true,
+                contact: true,
+                activiteReligieuse1: true,
+                estActif: true,
+                estBaptise: true,
+                photoUrl: true,
             },
         }),
     ]);
@@ -106,46 +134,118 @@ async function list(req, res) {
         meta: { page: q.page, limit: q.limit, total, totalPages: Math.ceil(total / q.limit) },
     });
 }
-async function stats(_req, res) {
-    const [totalMembres, totalActifs, totalEnfants, totalAdultes, totalOrphelins, byGenre, byClasseEcoleDimanche, zones, statutsMat, bapt, activites1,] = await Promise.all([
-        prisma_1.prisma.fidele.count(),
-        prisma_1.prisma.fidele.count({ where: { estActif: true } }),
-        prisma_1.prisma.fidele.count({ where: { categorie: "ECOLE_DIMANCHE" } }),
-        prisma_1.prisma.fidele.count({ where: { categorie: "ADULTE" } }),
-        prisma_1.prisma.fidele.count({ where: { categorie: "ECOLE_DIMANCHE", statutFamilialEnfant: "ORPHELIN" } }),
-        prisma_1.prisma.fidele.groupBy({ by: ["genre"], _count: { _all: true } }),
+async function stats(req, res) {
+    const cacheKey = fideleStatsCacheKey(req.auth);
+    if (fideleStatsCache &&
+        fideleStatsCache.key === cacheKey &&
+        Date.now() - fideleStatsCache.at < STATS_CACHE_TTL_MS) {
+        return res.json(fideleStatsCache.payload);
+    }
+    const m = (base) => (0, communauteScope_1.mergeFideleWhere)(base, req.auth);
+    const zoneScope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    const byGenre = Object.keys(zoneScope).length > 0 && zoneScope.zone
+        ? await prisma_1.prisma.$queryRaw `
+          SELECT genre, COUNT(*) AS count
+          FROM Fidele
+          WHERE genre IN ('M', 'F') AND zone = ${zoneScope.zone}
+          GROUP BY genre
+        `
+        : await prisma_1.prisma.$queryRaw `
+          SELECT genre, COUNT(*) AS count
+          FROM Fidele
+          WHERE genre IN ('M', 'F')
+          GROUP BY genre
+        `;
+    const [totalMembres, totalActifs, totalEnfants, totalAdultes, totalOrphelins, byClasseEcoleDimanche, zones, statutsMat, bapt, activites1, professions,] = await Promise.all([
+        prisma_1.prisma.fidele.count({ where: m({}) }),
+        prisma_1.prisma.fidele.count({ where: m({ estActif: true }) }),
+        prisma_1.prisma.fidele.count({ where: m({ categorie: "ECOLE_DIMANCHE" }) }),
+        prisma_1.prisma.fidele.count({ where: m({ categorie: "ADULTE" }) }),
+        prisma_1.prisma.fidele.count({
+            where: m({ categorie: "ECOLE_DIMANCHE", statutFamilialEnfant: "ORPHELIN" }),
+        }),
         prisma_1.prisma.fidele.groupBy({
             by: ["classeEcoleDimanche"],
             _count: { _all: true },
-            where: { categorie: "ECOLE_DIMANCHE", classeEcoleDimanche: { not: null } },
+            where: m({ categorie: "ECOLE_DIMANCHE", classeEcoleDimanche: { not: null } }),
         }),
         prisma_1.prisma.fidele.groupBy({
             by: ["zone"],
             _count: { _all: true },
-            where: { zone: { not: null } },
+            where: m({ zone: { not: null } }),
         }),
         prisma_1.prisma.fidele.groupBy({
             by: ["statutMatrimonial"],
             _count: { _all: true },
-            where: { statutMatrimonial: { not: null } },
+            where: m({ statutMatrimonial: { not: null } }),
         }),
-        prisma_1.prisma.fidele.groupBy({ by: ["estBaptise"], _count: { _all: true } }),
+        prisma_1.prisma.fidele.groupBy({ by: ["estBaptise"], _count: { _all: true }, where: m({}) }),
         prisma_1.prisma.fidele.groupBy({
             by: ["activiteReligieuse1"],
             _count: { _all: true },
-            where: { activiteReligieuse1: { not: null } },
+            where: m({
+                activiteReligieuse1: { not: null, notIn: ["/", ""] },
+            }),
+        }),
+        prisma_1.prisma.fidele.groupBy({
+            by: ["profession"],
+            _count: { _all: true },
+            where: m({ profession: { not: null } }),
         }),
     ]);
+    let byFamille = [];
+    try {
+        byFamille =
+            Object.keys(zoneScope).length > 0 && zoneScope.zone
+                ? await prisma_1.prisma.$queryRaw `
+            SELECT
+              famille,
+              COUNT(*) AS total,
+              SUM(CASE WHEN estActif = true THEN 1 ELSE 0 END) AS actifs,
+              SUM(CASE WHEN estActif = false THEN 1 ELSE 0 END) AS inactifs
+            FROM Fidele
+            WHERE categorie = 'ADULTE'
+              AND famille IS NOT NULL
+              AND TRIM(famille) <> ''
+              AND zone = ${zoneScope.zone}
+            GROUP BY famille
+            ORDER BY total DESC
+          `
+                : await prisma_1.prisma.$queryRaw `
+            SELECT
+              famille,
+              COUNT(*) AS total,
+              SUM(CASE WHEN estActif = true THEN 1 ELSE 0 END) AS actifs,
+              SUM(CASE WHEN estActif = false THEN 1 ELSE 0 END) AS inactifs
+            FROM Fidele
+            WHERE categorie = 'ADULTE'
+              AND famille IS NOT NULL
+              AND TRIM(famille) <> ''
+            GROUP BY famille
+            ORDER BY total DESC
+          `;
+    }
+    catch {
+        // Compatibilité DB: certaines instances n'ont pas encore la colonne famille.
+        byFamille = [];
+    }
     const topActivites = [...activites1]
+        .filter((a) => a.activiteReligieuse1 &&
+        String(a.activiteReligieuse1).trim() &&
+        String(a.activiteReligieuse1).trim() !== "/")
         .sort((a, b) => (b._count._all ?? 0) - (a._count._all ?? 0))
         .slice(0, 10);
-    return res.json({
+    const topProfessions = [...professions]
+        .filter((p) => p.profession && String(p.profession).trim())
+        .sort((a, b) => (b._count._all ?? 0) - (a._count._all ?? 0))
+        .slice(0, 10);
+    const payload = {
         totalMembres,
         totalActifs,
         totalEnfants,
         totalAdultes,
         totalOrphelins,
-        byGenre: byGenre.map((g) => ({ genre: g.genre, count: g._count._all })),
+        byGenre: byGenre.map((g) => ({ genre: g.genre, count: Number(g.count) })),
         byClasseEcoleDimanche: byClasseEcoleDimanche.map((c) => ({
             classe: c.classeEcoleDimanche,
             count: c._count._all,
@@ -155,6 +255,12 @@ async function stats(_req, res) {
             statut: s.statutMatrimonial,
             count: s._count._all,
         })),
+        byFamille: byFamille.map((f) => ({
+            famille: f.famille,
+            total: Number(f.total),
+            actifs: Number(f.actifs),
+            inactifs: Number(f.inactifs),
+        })),
         baptemes: bapt.map((b) => ({
             estBaptise: b.estBaptise,
             count: b._count._all,
@@ -163,32 +269,110 @@ async function stats(_req, res) {
             activite: a.activiteReligieuse1,
             count: a._count._all,
         })),
-    });
+        topProfessions: topProfessions.map((p) => ({
+            profession: p.profession,
+            count: p._count._all,
+        })),
+    };
+    fideleStatsCache = { key: cacheKey, at: Date.now(), payload };
+    return res.json(payload);
 }
 async function getById(req, res) {
     const id = Number(req.params.id);
+    // select explicite : évite createdAt/updatedAt (souvent corrompus en import SQL)
+    // sur Fidele, Presence, Culte, Cotisation — ce qui bloquait le chargement fiche / édition.
     const f = await prisma_1.prisma.fidele.findUnique({
         where: { id },
-        include: {
+        select: {
+            id: true,
+            codeMembre: true,
+            categorie: true,
+            nomPrenoms: true,
+            genre: true,
+            contact: true,
+            email: true,
+            dateNaissance: true,
+            statutFamilialEnfant: true,
+            orphelinDetail: true,
+            classeEcoleDimanche: true,
+            responsableClasse: true,
+            parentNomTuteur: true,
+            parentContact: true,
+            parentAdresse: true,
+            lieuNaissance: true,
+            profession: true,
+            statutProfessionnel: true,
+            domaineActivite: true,
+            statutMatrimonial: true,
+            famille: true,
+            estBaptise: true,
+            anneeBapteme: true,
+            activiteReligieuse1: true,
+            activiteReligieuse2: true,
+            ancienneCommunaute: true,
+            ancienneteCma: true,
+            numeroCarte: true,
+            lieuResidence: true,
+            zone: true,
+            photoUrl: true,
+            adresseComplete: true,
+            niveauEtudes: true,
+            groupeCellule: true,
+            responsabilite: true,
+            dateAdhesion: true,
+            estActif: true,
+            notes: true,
+            userId: true,
             user: { select: { id: true, email: true, role: true } },
-            departements: { include: { departement: true } },
+            departements: {
+                select: {
+                    role: true,
+                    departement: { select: { nom: true, type: true } },
+                },
+            },
             presences: {
                 take: 50,
-                orderBy: { createdAt: "desc" },
-                include: { culte: true },
+                orderBy: { id: "desc" },
+                select: {
+                    id: true,
+                    present: true,
+                    culte: { select: { id: true, titre: true, date: true } },
+                },
             },
-            cotisations: { orderBy: [{ annee: "desc" }, { mois: "desc" }], take: 24 },
-            dons: { orderBy: { date: "desc" }, take: 50 },
+            cotisations: {
+                orderBy: [{ annee: "desc" }, { mois: "desc" }],
+                take: 24,
+                select: {
+                    id: true,
+                    mois: true,
+                    annee: true,
+                    montant: true,
+                    statut: true,
+                },
+            },
+            dons: {
+                orderBy: { date: "desc" },
+                take: 50,
+                select: { id: true, montant: true, objet: true, date: true },
+            },
         },
     });
     if (!f)
         return res.status(404).json({ message: "Fidèle introuvable" });
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    if (Object.keys(scope).length > 0 &&
+        typeof scope.zone === "string" &&
+        (f.zone ?? "").trim() !== scope.zone) {
+        return res.status(403).json({ message: "Accès refusé pour ce fidèle" });
+    }
     return res.json(f);
 }
 async function create(req, res) {
     const body = fidele_1.fideleCreateSchema.parse(req.body);
     const codeMembre = body.codeMembre || (await nextCodeMembre());
     const { codeMembre: _c, ...rest } = body;
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    const zoneImposee = Object.keys(scope).length > 0 && typeof scope.zone === "string" ? scope.zone : undefined;
     const f = await prisma_1.prisma.fidele.create({
         data: {
             codeMembre,
@@ -210,6 +394,7 @@ async function create(req, res) {
             statutProfessionnel: rest.statutProfessionnel ?? undefined,
             domaineActivite: rest.domaineActivite ?? undefined,
             statutMatrimonial: rest.statutMatrimonial ?? undefined,
+            famille: rest.famille ?? undefined,
             estBaptise: rest.estBaptise ?? false,
             anneeBapteme: rest.anneeBapteme ?? undefined,
             activiteReligieuse1: rest.activiteReligieuse1 ?? undefined,
@@ -218,7 +403,7 @@ async function create(req, res) {
             ancienneteCma: rest.ancienneteCma ?? undefined,
             numeroCarte: rest.numeroCarte ?? undefined,
             lieuResidence: rest.lieuResidence ?? undefined,
-            zone: rest.zone ?? undefined,
+            zone: zoneImposee ?? rest.zone ?? undefined,
             photoUrl: rest.photoUrl ?? undefined,
             adresseComplete: rest.adresseComplete ?? undefined,
             niveauEtudes: rest.niveauEtudes ?? undefined,
@@ -229,11 +414,27 @@ async function create(req, res) {
             notes: rest.notes ?? undefined,
         },
     });
+    invalidateFideleStatsCache();
     return res.status(201).json(f);
 }
 async function update(req, res) {
     const id = Number(req.params.id);
     const body = fidele_1.fideleUpdateSchema.parse(req.body);
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    if (Object.keys(scope).length > 0 && typeof scope.zone === "string") {
+        const allowed = await prisma_1.prisma.fidele.findFirst({
+            where: { id, zone: scope.zone },
+            select: { id: true },
+        });
+        if (!allowed) {
+            return res.status(403).json({ message: "Accès refusé pour ce fidèle" });
+        }
+        if (body.zone !== undefined && body.zone !== scope.zone) {
+            return res
+                .status(400)
+                .json({ message: "La zone doit rester celle de votre communauté" });
+        }
+    }
     try {
         const data = {};
         if (body.nomPrenoms !== undefined)
@@ -272,6 +473,8 @@ async function update(req, res) {
             data.domaineActivite = body.domaineActivite;
         if (body.statutMatrimonial !== undefined)
             data.statutMatrimonial = body.statutMatrimonial;
+        if (body.famille !== undefined)
+            data.famille = body.famille;
         if (body.estBaptise !== undefined)
             data.estBaptise = body.estBaptise;
         if (body.anneeBapteme !== undefined)
@@ -307,6 +510,7 @@ async function update(req, res) {
         if (body.notes !== undefined)
             data.notes = body.notes;
         const f = await prisma_1.prisma.fidele.update({ where: { id }, data });
+        invalidateFideleStatsCache();
         return res.json(f);
     }
     catch {
@@ -315,8 +519,19 @@ async function update(req, res) {
 }
 async function remove(req, res) {
     const id = Number(req.params.id);
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    if (Object.keys(scope).length > 0 && typeof scope.zone === "string") {
+        const allowed = await prisma_1.prisma.fidele.findFirst({
+            where: { id, zone: scope.zone },
+            select: { id: true },
+        });
+        if (!allowed) {
+            return res.status(403).json({ message: "Accès refusé pour ce fidèle" });
+        }
+    }
     try {
         await prisma_1.prisma.fidele.delete({ where: { id } });
+        invalidateFideleStatsCache();
         return res.status(204).send();
     }
     catch {
@@ -324,6 +539,12 @@ async function remove(req, res) {
     }
 }
 async function importExcel(req, res) {
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    if (Object.keys(scope).length > 0) {
+        return res.status(403).json({
+            message: "Import Excel réservé au secrétariat principal (sans périmètre communauté)",
+        });
+    }
     const file = req.file;
     if (!file?.buffer) {
         return res.status(400).json({ message: "Fichier Excel requis" });
@@ -332,14 +553,19 @@ async function importExcel(req, res) {
     const rows = (0, excelFidele_1.parseWorkbookRows)(workbook);
     const year = new Date().getFullYear();
     const result = await (0, excelFidele_1.upsertFidelesFromRows)(prisma_1.prisma, rows, year);
+    invalidateFideleStatsCache();
     return res.json({
         message: "Import terminé",
         lignes: rows.length,
         ...result,
     });
 }
-async function exportExcel(_req, res) {
-    const fideles = await prisma_1.prisma.fidele.findMany({ orderBy: { codeMembre: "asc" } });
+async function exportExcel(req, res) {
+    const where = (0, communauteScope_1.mergeFideleWhere)({}, req.auth);
+    const fideles = await prisma_1.prisma.fidele.findMany({
+        where: Object.keys(where).length ? where : undefined,
+        orderBy: { codeMembre: "asc" },
+    });
     const sheet = XLSX.utils.json_to_sheet(fideles.map((f) => ({
         "CODE MEMBRE": f.codeMembre,
         "NOM ET PRENOMS": f.nomPrenoms,
@@ -362,34 +588,39 @@ async function anniversaires(req, res) {
     const mois = req.query.mois
         ? Number(req.query.mois)
         : new Date().getMonth() + 1;
-    const fideles = await prisma_1.prisma.fidele.findMany({
-        where: {
-            estActif: true,
-            dateNaissance: { not: null },
-        },
-        select: {
-            id: true,
-            codeMembre: true,
-            nomPrenoms: true,
-            dateNaissance: true,
-            photoUrl: true,
-            genre: true,
-        },
-    });
-    const filtered = fideles.filter((f) => {
-        if (!f.dateNaissance)
-            return false;
-        return f.dateNaissance.getMonth() + 1 === mois;
-    });
-    filtered.sort((a, b) => {
-        const da = a.dateNaissance.getDate();
-        const db = b.dateNaissance.getDate();
-        return da - db;
-    });
-    return res.json(filtered);
+    const zoneScope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    const rows = Object.keys(zoneScope).length > 0 && zoneScope.zone
+        ? await prisma_1.prisma.$queryRaw `
+          SELECT id, codeMembre, nomPrenoms, dateNaissance, photoUrl, genre
+          FROM Fidele
+          WHERE estActif = true
+            AND dateNaissance IS NOT NULL
+            AND MONTH(dateNaissance) = ${mois}
+            AND zone = ${zoneScope.zone}
+          ORDER BY DAY(dateNaissance) ASC
+        `
+        : await prisma_1.prisma.$queryRaw `
+          SELECT id, codeMembre, nomPrenoms, dateNaissance, photoUrl, genre
+          FROM Fidele
+          WHERE estActif = true
+            AND dateNaissance IS NOT NULL
+            AND MONTH(dateNaissance) = ${mois}
+          ORDER BY DAY(dateNaissance) ASC
+        `;
+    return res.json(rows);
 }
 async function uploadPhoto(req, res) {
     const id = Number(req.params.id);
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    if (Object.keys(scope).length > 0 && typeof scope.zone === "string") {
+        const allowed = await prisma_1.prisma.fidele.findFirst({
+            where: { id, zone: scope.zone },
+            select: { id: true },
+        });
+        if (!allowed) {
+            return res.status(403).json({ message: "Accès refusé pour ce fidèle" });
+        }
+    }
     const file = req.file;
     if (!file) {
         return res.status(400).json({ message: "Image requise" });

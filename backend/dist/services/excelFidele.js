@@ -38,6 +38,7 @@ exports.upsertFidelesFromRows = upsertFidelesFromRows;
 exports.loadWorkbookFromFile = loadWorkbookFromFile;
 const XLSX = __importStar(require("xlsx"));
 const path = __importStar(require("path"));
+const communautes_1 = require("../constants/communautes");
 const COLUMN_MAP = {
     "NOM ET PRENOMS": "nomPrenoms",
     GENRE: "genre",
@@ -145,7 +146,9 @@ function parseWorkbookRows(workbook) {
             ancienneteCma: parseIntField(mapped.ancienneteCma),
             numeroCarte,
             lieuResidence: mapped.lieuResidence != null ? String(mapped.lieuResidence) : null,
-            zone: mapped.zone != null ? String(mapped.zone) : null,
+            zone: mapped.zone != null
+                ? (0, communautes_1.communauteZoneForStorage)(String(mapped.zone))
+                : null,
         });
     }
     return result;
@@ -185,7 +188,9 @@ async function upsertFidelesFromRows(prisma, rows, yearForCode) {
             ancienneteCma: data.ancienneteCma ?? undefined,
             numeroCarte: data.numeroCarte ?? undefined,
             lieuResidence: data.lieuResidence ?? undefined,
-            zone: data.zone ?? undefined,
+            zone: data.zone
+                ? ((0, communautes_1.communauteZoneForStorage)(data.zone) ?? undefined)
+                : undefined,
         };
         if (existing) {
             await prisma.fidele.update({

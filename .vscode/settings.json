@@ -1,3 +1,6 @@
 {
-  "docker.enableDockerComposeLanguageService": false
+  "docker.enableDockerComposeLanguageService": false,
+  "containers.enableComposeLanguageService": false,
+  "typescript.tsdk": "frontend/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true
 }

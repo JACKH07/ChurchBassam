@@ -10,6 +10,7 @@ exports.postPresences = postPresences;
 const prisma_1 = require("../prisma");
 const client_1 = require("@prisma/client");
 const zod_1 = require("zod");
+const communauteScope_1 = require("../utils/communauteScope");
 const culteBody = zod_1.z.object({
     titre: zod_1.z.string().min(1),
     type: zod_1.z.nativeEnum(client_1.TypeCulte),
@@ -31,11 +32,28 @@ const presencesBody = zod_1.z.object({
 });
 async function getById(req, res) {
     const id = Number(req.params.id);
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
     const c = await prisma_1.prisma.culte.findUnique({
         where: { id },
-        include: {
-            presences: { include: { fidele: true } },
-            offrandes: true,
+        select: {
+            id: true,
+            titre: true,
+            date: true,
+            predicateur: true,
+            dirigeant: true,
+            nbPresents: true,
+            nbVisiteurs: true,
+            presences: {
+                where: Object.keys(scope).length > 0 ? { fidele: scope } : undefined,
+                select: {
+                    fideleId: true,
+                    present: true,
+                    fidele: { select: { nomPrenoms: true } },
+                },
+            },
+            offrandes: {
+                select: { id: true, montant: true, type: true },
+            },
         },
     });
     if (!c)
@@ -51,7 +69,14 @@ async function list(req, res) {
             skip: (page - 1) * limit,
             take: limit,
             orderBy: { date: "desc" },
-            include: {
+            select: {
+                id: true,
+                titre: true,
+                type: true,
+                date: true,
+                predicateur: true,
+                nbPresents: true,
+                nbVisiteurs: true,
                 _count: { select: { presences: true, offrandes: true } },
             },
         }),
@@ -112,8 +137,12 @@ async function remove(req, res) {
 }
 async function getPresences(req, res) {
     const culteId = Number(req.params.id);
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
     const rows = await prisma_1.prisma.presence.findMany({
-        where: { culteId },
+        where: {
+            culteId,
+            ...(Object.keys(scope).length > 0 ? { fidele: scope } : {}),
+        },
         include: { fidele: true },
     });
     return res.json(rows);
@@ -121,6 +150,17 @@ async function getPresences(req, res) {
 async function postPresences(req, res) {
     const culteId = Number(req.params.id);
     const body = presencesBody.parse(req.body);
+    const scope = (0, communauteScope_1.fideleWhereCommunaute)(req.auth);
+    if (Object.keys(scope).length > 0) {
+        const ok = await prisma_1.prisma.fidele.count({
+            where: { id: { in: body.fideleIds }, ...scope },
+        });
+        if (ok !== body.fideleIds.length) {
+            return res.status(400).json({
+                message: "Un ou plusieurs fidèles ne font pas partie de votre communauté",
+            });
+        }
+    }
     await prisma_1.prisma.$transaction(body.fideleIds.map((fideleId) => prisma_1.prisma.presence.upsert({
         where: { fideleId_culteId: { fideleId, culteId } },
         create: { fideleId, culteId, present: body.present },

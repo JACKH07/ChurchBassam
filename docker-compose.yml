@@ -1,6 +1,6 @@
 services:
-  # MariaDB exposée sur 3307 (hôte) pour ne pas entrer en conflit avec un MySQL déjà installé sur 3306.
-  # Depuis l’hôte : mysql://churchbassam:churchbassam@127.0.0.1:3307/churchbassam
+  # MariaDB exposée sur 3308 (hôte) pour ne pas entrer en conflit avec un MySQL déjà installé.
+  # Depuis l’hôte : mysql://churchbassam:churchbassam@127.0.0.1:3308/churchbassam
   db:
     image: mariadb:11
     environment:
@@ -11,7 +11,7 @@ services:
     volumes:
       - mysqldata:/var/lib/mysql
     ports:
-      - "3307:3306"
+      - "3308:3306"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s

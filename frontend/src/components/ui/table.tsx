@@ -57,7 +57,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-12 px-4 text-left align-middle font-medium text-cma-navy",
+      "h-10 px-2 text-left align-middle text-xs font-medium text-cma-navy sm:h-12 sm:px-4 sm:text-sm",
       className
     )}
     {...props}
@@ -69,7 +69,7 @@ const TableCell = React.forwardRef<
   HTMLTableCellElement,
   React.TdHTMLAttributes<HTMLTableCellElement>
 >(({ className, ...props }, ref) => (
-  <td ref={ref} className={cn("p-4 align-middle", className)} {...props} />
+  <td ref={ref} className={cn("p-2 align-middle text-sm sm:p-4", className)} {...props} />
 ));
 TableCell.displayName = "TableCell";
 

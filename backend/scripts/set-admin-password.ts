@@ -7,7 +7,16 @@ loadEnv({ path: path.resolve(__dirname, "..", ".env") });
 
 const prisma = new PrismaClient();
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@churchbassam.cma";
+const pasteurEmail = process.env.PASTEUR_EMAIL || "pasteur@churchbassam.cma";
+const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "superadmin@churchbassam.cma";
+
+async function upsertUser(email: string, role: "PASTEUR" | "SUPER_ADMIN", hash: string) {
+  await prisma.user.upsert({
+    where: { email },
+    create: { email, password: hash, role, isActive: true },
+    update: { password: hash, role, isActive: true },
+  });
+}
 
 async function main() {
   const plain =
@@ -21,17 +30,14 @@ async function main() {
   }
 
   const hash = await bcrypt.hash(plain, 10);
-  await prisma.user.upsert({
-    where: { email: ADMIN_EMAIL },
-    create: {
-      email: ADMIN_EMAIL,
-      password: hash,
-      role: "SUPER_ADMIN",
-    },
-    update: { password: hash },
-  });
+  await upsertUser(pasteurEmail, "PASTEUR", hash);
+  await upsertUser(superAdminEmail, "SUPER_ADMIN", hash);
+  await upsertUser("admin@churchbassam.cma", "PASTEUR", hash);
 
-  console.log(`Mot de passe enregistré pour ${ADMIN_EMAIL} (SUPER_ADMIN).`);
+  console.log(`Mots de passe enregistrés (${plain ? "hash appliqué" : ""}) :`);
+  console.log(`  Pasteur        : ${pasteurEmail}`);
+  console.log(`  Super admin    : ${superAdminEmail}`);
+  console.log(`  (legacy)       : admin@churchbassam.cma → PASTEUR`);
 }
 
 main()

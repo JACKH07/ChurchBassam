@@ -9,10 +9,7 @@
     "resolveJsonModule": true,
     "moduleResolution": "node",
     "noEmit": true,
-    "baseUrl": ".",
-    "paths": {
-      "@prisma/client": ["./node_modules/.prisma/client/default"]
-    }
+    "baseUrl": "."
   },
   "include": ["src/**/*", "prisma/**/*.ts", "prisma.config.ts"]
 }

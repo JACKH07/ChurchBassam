@@ -1,0 +1,1 @@
+export { SecretaireLoginPage } from "./LoginPage";

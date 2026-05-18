@@ -71,6 +71,48 @@ export async function deleteOffrande(req: Request, res: Response) {
   }
 }
 
+export async function listOffrandes(req: Request, res: Response) {
+  const limit = Math.min(Number(req.query.limit) || 200, 500);
+  const items = await prisma.offrande.findMany({
+    take: limit,
+    orderBy: { createdAt: "desc" },
+    include: {
+      culte: { select: { id: true, titre: true, date: true } },
+    },
+  });
+  return res.json(items);
+}
+
+export async function deleteCotisation(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  try {
+    await prisma.cotisation.delete({ where: { id } });
+    return res.status(204).send();
+  } catch {
+    return res.status(404).json({ message: "Cotisation introuvable" });
+  }
+}
+
+export async function deleteDon(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  try {
+    await prisma.don.delete({ where: { id } });
+    return res.status(204).send();
+  } catch {
+    return res.status(404).json({ message: "Don introuvable" });
+  }
+}
+
+export async function deleteDepense(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  try {
+    await prisma.depenseEglise.delete({ where: { id } });
+    return res.status(204).send();
+  } catch {
+    return res.status(404).json({ message: "Dépense introuvable" });
+  }
+}
+
 export async function listCotisations(req: Request, res: Response) {
   const annee = req.query.annee ? Number(req.query.annee) : new Date().getFullYear();
   const items = await prisma.cotisation.findMany({

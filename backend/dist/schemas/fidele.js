@@ -26,6 +26,7 @@ exports.fideleCreateSchema = zod_1.z.object({
     statutProfessionnel: zod_1.z.string().optional().nullable(),
     domaineActivite: zod_1.z.string().optional().nullable(),
     statutMatrimonial: zod_1.z.string().optional().nullable(),
+    famille: zod_1.z.string().optional().nullable(),
     estBaptise: zod_1.z.boolean().optional(),
     anneeBapteme: zod_1.z.number().int().optional().nullable(),
     activiteReligieuse1: zod_1.z.string().optional().nullable(),

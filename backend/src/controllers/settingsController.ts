@@ -17,6 +17,8 @@ const userUpdateSchema = z.object({
   role: z.nativeEnum(Role).optional(),
   isActive: z.boolean().optional(),
   password: z.string().min(8).optional(),
+  communauteZone: z.string().min(1).max(191).optional().nullable(),
+  parentUserId: z.number().int().positive().optional().nullable(),
 });
 
 export async function getEglise(_req: Request, res: Response) {
@@ -83,6 +85,8 @@ export async function listUsers(_req: Request, res: Response) {
       email: true,
       role: true,
       isActive: true,
+      communauteZone: true,
+      parentUserId: true,
       createdAt: true,
     },
   });
@@ -92,15 +96,44 @@ export async function listUsers(_req: Request, res: Response) {
 export async function updateUser(req: Request, res: Response) {
   const id = Number(req.params.id);
   const body = userUpdateSchema.parse(req.body);
-  const data: { role?: Role; isActive?: boolean; password?: string } = {};
+  if (body.parentUserId != null) {
+    const parent = await prisma.user.findUnique({ where: { id: body.parentUserId } });
+    if (!parent) {
+      return res.status(400).json({ message: "Compte principal (parentUserId) introuvable" });
+    }
+    if (body.parentUserId === id) {
+      return res.status(400).json({ message: "Un utilisateur ne peut pas être son propre parent" });
+    }
+  }
+  const data: {
+    role?: Role;
+    isActive?: boolean;
+    password?: string;
+    communauteZone?: string | null;
+    parentUserId?: number | null;
+  } = {};
   if (body.role !== undefined) data.role = body.role;
   if (body.isActive !== undefined) data.isActive = body.isActive;
   if (body.password) data.password = await bcrypt.hash(body.password, 10);
+  if (body.communauteZone !== undefined) {
+    data.communauteZone =
+      body.communauteZone === null || body.communauteZone === ""
+        ? null
+        : body.communauteZone.trim();
+  }
+  if (body.parentUserId !== undefined) data.parentUserId = body.parentUserId;
   try {
     const u = await prisma.user.update({
       where: { id },
       data,
-      select: { id: true, email: true, role: true, isActive: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        isActive: true,
+        communauteZone: true,
+        parentUserId: true,
+      },
     });
     return res.json(u);
   } catch {

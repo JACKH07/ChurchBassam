@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import api from "@/api/client";
+import api, { roleCan, ROLES_ACTIVITES_GESTION } from "@/api/client";
+import { useAuth } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +18,8 @@ type Act = {
 };
 
 export function ActivitesPage() {
+  const { user } = useAuth();
+  const canManage = roleCan(user?.role, ROLES_ACTIVITES_GESTION);
   const [items, setItems] = useState<Act[]>([]);
   const [titre, setTitre] = useState("");
   const [type, setType] = useState("Réunion");
@@ -45,6 +48,7 @@ export function ActivitesPage() {
   return (
     <div className="space-y-8">
       <h2 className="text-2xl font-bold text-cma-navy">Activités</h2>
+      {canManage ? (
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Nouvelle activité</CardTitle>
@@ -71,6 +75,11 @@ export function ActivitesPage() {
           </form>
         </CardContent>
       </Card>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Consultation seule — la création d’activités est réservée au super administrateur et aux secrétaires.
+        </p>
+      )}
       <ul className="space-y-3">
         {items.map((a) => (
           <li

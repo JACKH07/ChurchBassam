@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import api from "@/api/client";
+import api, { roleCan, ROLES_CULTES_GESTION, ROLES_FINANCES_GESTION } from "@/api/client";
+import { useAuth } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDateFR, formatFCFA } from "@/lib/utils";
@@ -26,6 +27,9 @@ type CulteD = {
 };
 
 export function CulteDetailPage() {
+  const { user } = useAuth();
+  const canEditCulte = roleCan(user?.role, ROLES_CULTES_GESTION);
+  const canFinance = roleCan(user?.role, ROLES_FINANCES_GESTION);
   const { id } = useParams();
   const [c, setC] = useState<CulteD | null>(null);
   const [montant, setMontant] = useState("");
@@ -97,6 +101,7 @@ export function CulteDetailPage() {
         <p className="text-muted-foreground">{formatDateFR(c.date)}</p>
       </div>
 
+      {canFinance ? (
       <div>
         <h3 className="mb-2 font-semibold text-cma-navy">Offrandes</h3>
         <p className="mb-2 text-sm">Total : {formatFCFA(totalOff)}</p>
@@ -151,7 +156,9 @@ export function CulteDetailPage() {
           </TableBody>
         </Table>
       </div>
+      ) : null}
 
+      {canEditCulte ? (
       <div>
         <h3 className="mb-2 font-semibold text-cma-navy">Présences enregistrées</h3>
         <p className="mb-2 text-sm text-muted-foreground">
@@ -206,6 +213,7 @@ export function CulteDetailPage() {
           </TableBody>
         </Table>
       </div>
+      ) : null}
     </div>
   );
 }

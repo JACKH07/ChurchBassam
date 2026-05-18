@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import api from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/store/auth";
 
 export function PresencesPage() {
+  const { user } = useAuth();
+  const scopeZone = user?.communauteZone?.trim() ?? "";
   const [stats, setStats] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
@@ -28,7 +31,11 @@ export function PresencesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-cma-navy">Présences</h2>
-          <p className="text-sm text-muted-foreground">Statistiques et export</p>
+          <p className="text-sm text-muted-foreground">
+            {scopeZone
+              ? `Statistiques et export limités à la communauté « ${scopeZone} ».`
+              : "Statistiques et export"}
+          </p>
         </div>
         <Button variant="outline" onClick={exportXlsx}>
           Exporter Excel

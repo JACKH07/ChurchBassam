@@ -1,5 +1,10 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma";
+import {
+  fideleWhereCommunaute,
+  mergeFideleWhere,
+  presenceWhereFideleCommunaute,
+} from "../utils/communauteScope";
 
 /** Taux de présence : présences marquées présentes / (cultes × membres actifs) approximé par culte */
 export async function stats(req: Request, res: Response) {
@@ -7,16 +12,24 @@ export async function stats(req: Request, res: Response) {
   const annee = req.query.annee ? Number(req.query.annee) : new Date().getFullYear();
   const start = new Date(annee, mois - 1, 1);
   const end = new Date(annee, mois, 0, 23, 59, 59);
+  const auth = req.auth!;
 
   const cultes = await prisma.culte.findMany({
     where: { date: { gte: start, lte: end } },
     select: { id: true, date: true, titre: true },
   });
   const culteIds = cultes.map((c) => c.id);
-  const actifs = await prisma.fidele.count({ where: { estActif: true } });
+  const presExtra = presenceWhereFideleCommunaute(auth);
+  const actifs = await prisma.fidele.count({
+    where: mergeFideleWhere({ estActif: true }, auth),
+  });
   const presences = await prisma.presence.groupBy({
     by: ["culteId"],
-    where: { culteId: { in: culteIds }, present: true },
+    where: {
+      culteId: { in: culteIds },
+      present: true,
+      ...presExtra,
+    },
     _count: true,
   });
   const map = new Map(presences.map((p) => [p.culteId, p._count]));
@@ -41,26 +54,47 @@ export async function stats(req: Request, res: Response) {
 }
 
 /** Séries 12 derniers mois pour graphique dashboard */
-export async function series12Mois(_req: Request, res: Response) {
+export async function series12Mois(req: Request, res: Response) {
   const now = new Date();
   const first = new Date(now.getFullYear(), now.getMonth() - 11, 1);
   const last = new Date(now.getFullYear(), now.getMonth() + 1, 1);
 
-  const rows = await prisma.$queryRaw<
-    { annee: number; moisIndex: number; presents: bigint; cultes: bigint }[]
-  >`
-    SELECT
-      YEAR(c.date) AS annee,
-      MONTH(c.date) AS moisIndex,
-      SUM(CASE WHEN p.present = true THEN 1 ELSE 0 END) AS presents,
-      COUNT(DISTINCT c.id) AS cultes
-    FROM Culte c
-    LEFT JOIN Presence p ON p.culteId = c.id
-    WHERE c.date >= ${first}
-      AND c.date < ${last}
-    GROUP BY YEAR(c.date), MONTH(c.date)
-    ORDER BY YEAR(c.date), MONTH(c.date)
-  `;
+  const zoneScope = fideleWhereCommunaute(req.auth!);
+  const zone = typeof zoneScope.zone === "string" ? zoneScope.zone : null;
+
+  const rows =
+    zone != null
+      ? await prisma.$queryRaw<
+          { annee: number; moisIndex: number; presents: bigint; cultes: bigint }[]
+        >`
+          SELECT
+            YEAR(c.date) AS annee,
+            MONTH(c.date) AS moisIndex,
+            SUM(CASE WHEN p.present = true AND f.zone = ${zone} THEN 1 ELSE 0 END) AS presents,
+            COUNT(DISTINCT c.id) AS cultes
+          FROM Culte c
+          LEFT JOIN Presence p ON p.culteId = c.id
+          LEFT JOIN Fidele f ON f.id = p.fideleId
+          WHERE c.date >= ${first}
+            AND c.date < ${last}
+          GROUP BY YEAR(c.date), MONTH(c.date)
+          ORDER BY YEAR(c.date), MONTH(c.date)
+        `
+      : await prisma.$queryRaw<
+          { annee: number; moisIndex: number; presents: bigint; cultes: bigint }[]
+        >`
+          SELECT
+            YEAR(c.date) AS annee,
+            MONTH(c.date) AS moisIndex,
+            SUM(CASE WHEN p.present = true THEN 1 ELSE 0 END) AS presents,
+            COUNT(DISTINCT c.id) AS cultes
+          FROM Culte c
+          LEFT JOIN Presence p ON p.culteId = c.id
+          WHERE c.date >= ${first}
+            AND c.date < ${last}
+          GROUP BY YEAR(c.date), MONTH(c.date)
+          ORDER BY YEAR(c.date), MONTH(c.date)
+        `;
 
   const map = new Map(
     rows.map((r) => [

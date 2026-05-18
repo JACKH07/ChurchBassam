@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import api from "@/api/client";
+import { COMMUNAUTES_ZONES } from "@/constants/communautes";
+import { useAuth } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,9 +10,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function FideleFormPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const communityZone =
+    user?.role === "SECRETAIRE" && user?.communauteZone?.trim()
+      ? user.communauteZone.trim()
+      : "";
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const isEdit = Boolean(id);
+  /** Édition d’une fiche existante : même personne que l’URL /fideles/:id/edit */
+  const isEditMode = Boolean(
+    id && /^\d+$/.test(id) && location.pathname.endsWith("/edit")
+  );
   const initialCategorie = searchParams.get("categorie");
   const categorieFromUrl =
     initialCategorie === "ECOLE_DIMANCHE" || initialCategorie === "ADULTE"
@@ -38,6 +49,7 @@ export function FideleFormPage() {
   const [statutProfessionnel, setStatutProfessionnel] = useState("");
   const [domaineActivite, setDomaineActivite] = useState("");
   const [statutMatrimonial, setStatutMatrimonial] = useState("");
+  const [famille, setFamille] = useState("");
   const [estBaptise, setEstBaptise] = useState(false);
   const [anneeBapteme, setAnneeBapteme] = useState("");
   const [activiteReligieuse1, setActiviteReligieuse1] = useState("");
@@ -49,10 +61,23 @@ export function FideleFormPage() {
   const [lieuResidence, setLieuResidence] = useState("");
   const [zone, setZone] = useState("");
   const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(isEditMode);
+  const [fetchError, setFetchError] = useState("");
   const [error, setError] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [clearPhoto, setClearPhoto] = useState(false);
+  const FAMILLES = [
+    "Famille Esther",
+    "Famille Daniel",
+    "Famille Salomon",
+    "Famille Joseph",
+    "Famille Juda",
+    "Famille Néhémie",
+    "Famille Abraham",
+    "Famille Noé",
+    "Famille Déborah",
+  ];
 
   const formatDateInput = (v?: string | null) => {
     if (!v) return "";
@@ -87,49 +112,94 @@ export function FideleFormPage() {
   };
 
   useEffect(() => {
-    if (!isEdit || !id) return;
-    (async () => {
-      const { data } = await api.get(`/fideles/${id}`);
-      setCategorie((data.categorie ?? "ADULTE") as "ECOLE_DIMANCHE" | "ADULTE");
-      setNomPrenoms(data.nomPrenoms);
-      setGenre(data.genre);
-      setContact(data.contact ?? "");
-      setDateNaissance(formatDateInput(data.dateNaissance));
-      setStatutFamilialEnfant(
-        (data.statutFamilialEnfant ?? "A_UN_OU_DEUX_PARENTS") as
-          | "ORPHELIN"
-          | "A_UN_OU_DEUX_PARENTS"
-      );
-      setOrphelinDetail(data.orphelinDetail ?? "");
-      setClasseEcoleDimanche(data.classeEcoleDimanche ?? "");
-      setResponsableClasse(data.responsableClasse ?? "");
-      setParentNomTuteur(data.parentNomTuteur ?? "");
-      setParentContact(data.parentContact ?? "");
-      setParentAdresse(data.parentAdresse ?? "");
-      setLieuNaissance(data.lieuNaissance ?? "");
-      setProfession(data.profession ?? "");
-      setStatutProfessionnel(data.statutProfessionnel ?? "");
-      setDomaineActivite(data.domaineActivite ?? "");
-      setStatutMatrimonial(data.statutMatrimonial ?? "");
-      setEstBaptise(Boolean(data.estBaptise));
-      setAnneeBapteme(data.anneeBapteme ? String(data.anneeBapteme) : "");
-      setActiviteReligieuse1(data.activiteReligieuse1 ?? "");
-      setActiviteReligieuse2(data.activiteReligieuse2 ?? "");
-      setAncienneCommunaute(data.ancienneCommunaute ?? "");
-      setAncienneteCma(data.ancienneteCma ? String(data.ancienneteCma) : "");
-      setNumeroCarte(data.numeroCarte ?? "");
-      setNiveauEtudes(data.niveauEtudes ?? "");
-      setLieuResidence(data.lieuResidence ?? "");
-      setZone(data.zone ?? "");
-      setPhotoPreview(data.photoUrl ?? "");
-      setClearPhoto(false);
-    })();
-  }, [id, isEdit]);
+    if (!isEditMode && communityZone) {
+      setZone(communityZone);
+    }
+  }, [isEditMode, communityZone]);
 
   useEffect(() => {
-    if (!categorieFromUrl || isEdit) return;
+    if (!isEditMode || !id) {
+      setInitialLoading(false);
+      setFetchError("");
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      setInitialLoading(true);
+      setFetchError("");
+      try {
+        const { data } = await api.get(`/fideles/${id}`);
+        if (cancelled) return;
+        setCategorie((data.categorie ?? "ADULTE") as "ECOLE_DIMANCHE" | "ADULTE");
+        setNomPrenoms(data.nomPrenoms);
+        setGenre(data.genre);
+        setContact(data.contact ?? "");
+        setDateNaissance(formatDateInput(data.dateNaissance));
+        setStatutFamilialEnfant(
+          (data.statutFamilialEnfant ?? "A_UN_OU_DEUX_PARENTS") as
+            | "ORPHELIN"
+            | "A_UN_OU_DEUX_PARENTS"
+        );
+        setOrphelinDetail(data.orphelinDetail ?? "");
+        setClasseEcoleDimanche(data.classeEcoleDimanche ?? "");
+        setResponsableClasse(data.responsableClasse ?? "");
+        setParentNomTuteur(data.parentNomTuteur ?? "");
+        setParentContact(data.parentContact ?? "");
+        setParentAdresse(data.parentAdresse ?? "");
+        setLieuNaissance(data.lieuNaissance ?? "");
+        setProfession(data.profession ?? "");
+        setStatutProfessionnel(data.statutProfessionnel ?? "");
+        setDomaineActivite(data.domaineActivite ?? "");
+        setStatutMatrimonial(data.statutMatrimonial ?? "");
+        setFamille(data.famille ?? "");
+        setEstBaptise(Boolean(data.estBaptise));
+        setAnneeBapteme(data.anneeBapteme ? String(data.anneeBapteme) : "");
+        setActiviteReligieuse1(data.activiteReligieuse1 ?? "");
+        setActiviteReligieuse2(data.activiteReligieuse2 ?? "");
+        setAncienneCommunaute(data.ancienneCommunaute ?? "");
+        setAncienneteCma(data.ancienneteCma ? String(data.ancienneteCma) : "");
+        setNumeroCarte(data.numeroCarte ?? "");
+        setNiveauEtudes(data.niveauEtudes ?? "");
+        setLieuResidence(data.lieuResidence ?? "");
+        setZone(data.zone ?? "");
+        setPhotoPreview(data.photoUrl ?? "");
+        setClearPhoto(false);
+        setPhotoFile(null);
+      } catch (err: unknown) {
+        if (!cancelled) {
+          const ax = err as {
+            response?: { status?: number; data?: { message?: string } };
+            message?: string;
+          };
+          const status = ax.response?.status;
+          const apiMsg = ax.response?.data?.message;
+          const detail =
+            status === 403
+              ? "Permission refusée pour voir cette fiche."
+              : status === 404
+                ? "Ce fidèle n’existe pas ou a été supprimé."
+                : status === 503
+                  ? "Serveur ou base de données indisponible."
+                  : apiMsg;
+          setFetchError(
+            detail
+              ? `${detail} Si le problème continue, rechargez la page ou contactez l’administrateur.`
+              : "Impossible de charger les informations de cette personne. Vérifiez la connexion ou les droits d’accès."
+          );
+        }
+      } finally {
+        if (!cancelled) setInitialLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode]);
+
+  useEffect(() => {
+    if (!categorieFromUrl || isEditMode) return;
     setCategorie(categorieFromUrl as "ECOLE_DIMANCHE" | "ADULTE");
-  }, [categorieFromUrl, isEdit]);
+  }, [categorieFromUrl, isEditMode]);
 
   useEffect(() => {
     return () => {
@@ -149,7 +219,7 @@ export function FideleFormPage() {
         setError("Date de naissance invalide. Format attendu : JJ/MM/AAAA.");
         return;
       }
-      if (isEdit && id) {
+      if (isEditMode && id) {
         const payload = {
           categorie,
           nomPrenoms,
@@ -176,6 +246,7 @@ export function FideleFormPage() {
             categorie === "ADULTE" ? statutProfessionnel || null : null,
           domaineActivite: categorie === "ADULTE" ? domaineActivite || null : null,
           statutMatrimonial: categorie === "ADULTE" ? statutMatrimonial || null : null,
+          famille: categorie === "ADULTE" ? famille || null : null,
           estBaptise,
           anneeBapteme: anneeBapteme ? Number(anneeBapteme) : null,
           activiteReligieuse1:
@@ -228,6 +299,7 @@ export function FideleFormPage() {
             categorie === "ADULTE" ? statutProfessionnel || null : null,
           domaineActivite: categorie === "ADULTE" ? domaineActivite || null : null,
           statutMatrimonial: categorie === "ADULTE" ? statutMatrimonial || null : null,
+          famille: categorie === "ADULTE" ? famille || null : null,
           estBaptise,
           anneeBapteme: anneeBapteme ? Number(anneeBapteme) : null,
           activiteReligieuse1:
@@ -264,279 +336,383 @@ export function FideleFormPage() {
     }
   };
 
+  if (isEditMode && initialLoading) {
+    return (
+      <Card className="max-w-6xl">
+        <CardContent className="py-10">
+          <p className="text-center text-muted-foreground">
+            Chargement des informations de la personne…
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (isEditMode && fetchError) {
+    return (
+      <Card className="max-w-6xl">
+        <CardContent className="space-y-4 py-10">
+          <p className="text-center text-red-600" role="alert">
+            {fetchError}
+          </p>
+          <div className="flex justify-center gap-2">
+            <Button type="button" variant="outline" onClick={() => navigate("/fideles")}>
+              Retour à la liste
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
-    <Card className="max-w-4xl">
+    <Card className="max-w-6xl">
       <CardHeader>
-        <CardTitle>{isEdit ? "Modifier fidèle" : "Nouveau fidèle"}</CardTitle>
+        <CardTitle>
+          {isEditMode
+            ? nomPrenoms.trim()
+              ? `Modifier : ${nomPrenoms}`
+              : "Modifier fidèle"
+            : "Nouveau fidèle"}
+        </CardTitle>
+        {isEditMode && id ? (
+          <p className="text-sm text-muted-foreground">Fiche n° {id} — mettez à jour les champs puis enregistrez.</p>
+        ) : null}
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label>Catégorie</Label>
-            <select
-              className="flex h-10 w-full rounded-md border border-border px-3"
-              value={categorie}
-              onChange={(e) =>
-                setCategorie(e.target.value as "ECOLE_DIMANCHE" | "ADULTE")
-              }
-              disabled={Boolean(categorieFromUrl)}
-            >
-              <option value="ECOLE_DIMANCHE">École du Dimanche (enfants)</option>
-              <option value="ADULTE">Adulte (Culte au Temple)</option>
-            </select>
-          </div>
-          <div className="space-y-2">
-            <Label>Nom et prénoms</Label>
-            <Input
-              value={nomPrenoms}
-              onChange={(e) => setNomPrenoms(e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Genre</Label>
-            <select
-              className="flex h-10 w-full rounded-md border border-border px-3"
-              value={genre}
-              onChange={(e) => setGenre(e.target.value as "M" | "F")}
-            >
-              <option value="M">M</option>
-              <option value="F">F</option>
-            </select>
-          </div>
-          <div className="space-y-2">
-            <Label>Contact</Label>
-            <Input value={contact} onChange={(e) => setContact(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>Date de naissance</Label>
-            <Input
-              type="text"
-              inputMode="numeric"
-              placeholder="JJ/MM/AAAA"
-              value={dateNaissance}
-              onChange={(e) => setDateNaissance(e.target.value)}
-            />
-          </div>
-          {categorie === "ECOLE_DIMANCHE" ? (
-            <>
+        <form onSubmit={onSubmit} className="space-y-6">
+          <div className="rounded-md border bg-muted/20 p-4">
+            <h3 className="mb-4 text-base font-semibold text-cma-navy">
+              Informations personnelles
+            </h3>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <div className="space-y-2">
-                <Label>Statut familial</Label>
+                <Label>Catégorie</Label>
                 <select
                   className="flex h-10 w-full rounded-md border border-border px-3"
-                  value={statutFamilialEnfant}
+                  value={categorie}
                   onChange={(e) =>
-                    setStatutFamilialEnfant(
-                      e.target.value as "ORPHELIN" | "A_UN_OU_DEUX_PARENTS"
-                    )
+                    setCategorie(e.target.value as "ECOLE_DIMANCHE" | "ADULTE")
                   }
+                  disabled={Boolean(categorieFromUrl)}
                 >
-                  <option value="ORPHELIN">Orphelin</option>
-                  <option value="A_UN_OU_DEUX_PARENTS">A un ou deux parents</option>
+                  <option value="ECOLE_DIMANCHE">École du Dimanche (enfants)</option>
+                  <option value="ADULTE">Adulte (Culte au Temple)</option>
                 </select>
               </div>
-              {statutFamilialEnfant === "ORPHELIN" ? (
+              <div className="space-y-2">
+                <Label>Nom et prénoms</Label>
+                <Input
+                  value={nomPrenoms}
+                  onChange={(e) => setNomPrenoms(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Genre</Label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-border px-3"
+                  value={genre}
+                  onChange={(e) => setGenre(e.target.value as "M" | "F")}
+                >
+                  <option value="M">M</option>
+                  <option value="F">F</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label>Contact</Label>
+                <Input value={contact} onChange={(e) => setContact(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>Date de naissance</Label>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="JJ/MM/AAAA"
+                  value={dateNaissance}
+                  onChange={(e) => setDateNaissance(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Lieu de naissance</Label>
+                <Input
+                  value={lieuNaissance}
+                  onChange={(e) => setLieuNaissance(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          {categorie === "ECOLE_DIMANCHE" ? (
+            <div className="rounded-md border bg-muted/20 p-4">
+              <h3 className="mb-4 text-base font-semibold text-cma-navy">
+                École du Dimanche
+              </h3>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <div className="space-y-2">
-                  <Label>Préciser orphelin</Label>
+                  <Label>Statut familial</Label>
                   <select
                     className="flex h-10 w-full rounded-md border border-border px-3"
-                    value={orphelinDetail}
-                    onChange={(e) => setOrphelinDetail(e.target.value)}
+                    value={statutFamilialEnfant}
+                    onChange={(e) =>
+                      setStatutFamilialEnfant(
+                        e.target.value as "ORPHELIN" | "A_UN_OU_DEUX_PARENTS"
+                      )
+                    }
                   >
-                    <option value="">Sélectionner</option>
-                    <option value="PERE_DECEDE">Père décédé</option>
-                    <option value="MERE_DECEDEE">Mère décédée</option>
-                    <option value="LES_DEUX">Les deux</option>
+                    <option value="ORPHELIN">Orphelin</option>
+                    <option value="A_UN_OU_DEUX_PARENTS">A un ou deux parents</option>
                   </select>
                 </div>
-              ) : null}
-              <div className="space-y-2">
-                <Label>Classe École du Dimanche</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-border px-3"
-                  value={classeEcoleDimanche}
-                  onChange={(e) => setClasseEcoleDimanche(e.target.value)}
-                >
-                  <option value="">Sélectionner une classe</option>
-                  <option value="JARDIN_ENFANTS">Jardin d'Enfants</option>
-                  <option value="PRIMAIRE">Primaire</option>
-                  <option value="INTERMEDIAIRE">Intermédiaire</option>
-                  <option value="JUNIOR">Junior</option>
-                </select>
+                {statutFamilialEnfant === "ORPHELIN" ? (
+                  <div className="space-y-2">
+                    <Label>Préciser orphelin</Label>
+                    <select
+                      className="flex h-10 w-full rounded-md border border-border px-3"
+                      value={orphelinDetail}
+                      onChange={(e) => setOrphelinDetail(e.target.value)}
+                    >
+                      <option value="">Sélectionner</option>
+                      <option value="PERE_DECEDE">Père décédé</option>
+                      <option value="MERE_DECEDEE">Mère décédée</option>
+                      <option value="LES_DEUX">Les deux</option>
+                    </select>
+                  </div>
+                ) : null}
+                <div className="space-y-2">
+                  <Label>Classe École du Dimanche</Label>
+                  <select
+                    className="flex h-10 w-full rounded-md border border-border px-3"
+                    value={classeEcoleDimanche}
+                    onChange={(e) => setClasseEcoleDimanche(e.target.value)}
+                  >
+                    <option value="">Sélectionner une classe</option>
+                    <option value="JARDIN_ENFANTS">Jardin d'Enfants</option>
+                    <option value="PRIMAIRE">Primaire</option>
+                    <option value="INTERMEDIAIRE">Intermédiaire</option>
+                    <option value="JUNIOR">Junior</option>
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Nom du parent ou tuteur</Label>
+                  <Input
+                    value={parentNomTuteur}
+                    onChange={(e) => setParentNomTuteur(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Téléphone parent/tuteur</Label>
+                  <Input
+                    value={parentContact}
+                    onChange={(e) => setParentContact(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Adresse parent/tuteur</Label>
+                  <Input
+                    value={parentAdresse}
+                    onChange={(e) => setParentAdresse(e.target.value)}
+                  />
+                </div>
               </div>
-             
-              <div className="space-y-2">
-                <Label>Nom du parent ou tuteur</Label>
-                <Input
-                  value={parentNomTuteur}
-                  onChange={(e) => setParentNomTuteur(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Téléphone parent/tuteur</Label>
-                <Input
-                  value={parentContact}
-                  onChange={(e) => setParentContact(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Adresse parent/tuteur</Label>
-                <Input
-                  value={parentAdresse}
-                  onChange={(e) => setParentAdresse(e.target.value)}
-                />
-              </div>
-            </>
+            </div>
           ) : null}
-          <div className="space-y-2">
-            <Label>Lieu de naissance</Label>
-            <Input value={lieuNaissance} onChange={(e) => setLieuNaissance(e.target.value)} />
-          </div>
+
           {categorie === "ADULTE" ? (
-            <>
-              <div className="space-y-2">
-                <Label>Profession</Label>
-                <Input value={profession} onChange={(e) => setProfession(e.target.value)} />
+            <div className="rounded-md border bg-muted/20 p-4">
+              <h3 className="mb-4 text-base font-semibold text-cma-navy">
+                Informations adultes
+              </h3>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="space-y-2">
+                  <Label>Profession</Label>
+                  <Input value={profession} onChange={(e) => setProfession(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Statut</Label>
+                  <Input
+                    value={statutProfessionnel}
+                    onChange={(e) => setStatutProfessionnel(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Domaine activité</Label>
+                  <Input
+                    value={domaineActivite}
+                    onChange={(e) => setDomaineActivite(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Statut matrimonial</Label>
+                  <Input
+                    value={statutMatrimonial}
+                    onChange={(e) => setStatutMatrimonial(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Famille</Label>
+                  <select
+                    className="flex h-10 w-full rounded-md border border-border px-3"
+                    value={famille}
+                    onChange={(e) => setFamille(e.target.value)}
+                  >
+                    <option value="">Sélectionner une famille</option>
+                    {famille && !FAMILLES.includes(famille) ? (
+                      <option value={famille}>{famille}</option>
+                    ) : null}
+                    {FAMILLES.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Baptisé</Label>
+                  <select
+                    className="flex h-10 w-full rounded-md border border-border px-3"
+                    value={estBaptise ? "oui" : "non"}
+                    onChange={(e) => setEstBaptise(e.target.value === "oui")}
+                  >
+                    <option value="oui">Oui</option>
+                    <option value="non">Non</option>
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Année de baptême</Label>
+                  <Input
+                    type="number"
+                    value={anneeBapteme}
+                    onChange={(e) => setAnneeBapteme(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Activité 1 religieuse</Label>
+                  <Input
+                    value={activiteReligieuse1}
+                    onChange={(e) => setActiviteReligieuse1(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Activité 2 religieuse</Label>
+                  <Input
+                    value={activiteReligieuse2}
+                    onChange={(e) => setActiviteReligieuse2(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Ancienne communauté</Label>
+                  <Input
+                    value={ancienneCommunaute}
+                    onChange={(e) => setAncienneCommunaute(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Ancienneté CMA</Label>
+                  <Input
+                    type="number"
+                    value={ancienneteCma}
+                    onChange={(e) => setAncienneteCma(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>N° carte CMA</Label>
+                  <Input
+                    value={numeroCarte}
+                    onChange={(e) => setNumeroCarte(e.target.value)}
+                  />
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label>Statut</Label>
-                <Input
-                  value={statutProfessionnel}
-                  onChange={(e) => setStatutProfessionnel(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Domaine activité</Label>
-                <Input value={domaineActivite} onChange={(e) => setDomaineActivite(e.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label>Statut matrimonial</Label>
-                <Input
-                  value={statutMatrimonial}
-                  onChange={(e) => setStatutMatrimonial(e.target.value)}
-                />
-              </div>
-            </>
+            </div>
           ) : null}
-          {categorie === "ADULTE" ? (
-            <>
+
+          <div className="rounded-md border bg-muted/20 p-4">
+            <h3 className="mb-4 text-base font-semibold text-cma-navy">
+              Compléments
+            </h3>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <div className="space-y-2">
-                <Label>Baptisé</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-border px-3"
-                  value={estBaptise ? "oui" : "non"}
-                  onChange={(e) => setEstBaptise(e.target.value === "oui")}
-                >
-                  <option value="oui">Oui</option>
-                  <option value="non">Non</option>
-                </select>
+                <Label>Niveau étude</Label>
+                <Input value={niveauEtudes} onChange={(e) => setNiveauEtudes(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>Année de baptême</Label>
-                <Input
-                  type="number"
-                  value={anneeBapteme}
-                  onChange={(e) => setAnneeBapteme(e.target.value)}
-                />
-              </div>
-            </>
-          ) : null}
-          {categorie === "ADULTE" ? (
-            <>
-              <div className="space-y-2">
-                <Label>Activité 1 religieuse</Label>
-                <Input
-                  value={activiteReligieuse1}
-                  onChange={(e) => setActiviteReligieuse1(e.target.value)}
-                />
+                <Label>Lieu de résidence</Label>
+                <Input value={lieuResidence} onChange={(e) => setLieuResidence(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <Label>Activité 2 religieuse</Label>
-                <Input
-                  value={activiteReligieuse2}
-                  onChange={(e) => setActiviteReligieuse2(e.target.value)}
-                />
+                <Label>Communauté</Label>
+                {communityZone ? (
+                  <>
+                    <Input value={zone} readOnly className="bg-muted" />
+                    <p className="text-xs text-muted-foreground">
+                      Communauté imposée par votre compte secrétaire ({communityZone}).
+                    </p>
+                  </>
+                ) : (
+                  <select
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={zone}
+                    onChange={(e) => setZone(e.target.value)}
+                  >
+                    <option value="">— Choisir —</option>
+                    {COMMUNAUTES_ZONES.map((z) => (
+                      <option key={z} value={z}>
+                        {z}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
-            </>
-          ) : null}
-          {categorie === "ADULTE" ? (
-            <>
-              <div className="space-y-2">
-                <Label>Ancienne communauté</Label>
-                <Input
-                  value={ancienneCommunaute}
-                  onChange={(e) => setAncienneCommunaute(e.target.value)}
-                />
+              <div className="space-y-2 md:col-span-2 xl:col-span-3">
+                <Label>Photo du fidèle</Label>
+                <div className="flex flex-wrap items-start gap-4">
+                  {photoPreview ? (
+                    <img
+                      src={photoPreview}
+                      alt="Aperçu fidèle"
+                      className="h-24 w-24 rounded-lg object-cover ring-1 ring-border"
+                    />
+                  ) : (
+                    <div className="h-24 w-24 rounded-lg bg-muted" />
+                  )}
+                  <div className="min-w-[220px] flex-1 space-y-2">
+                    <Input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        setPhotoFile(file);
+                        if (file) {
+                          if (photoPreview.startsWith("blob:")) {
+                            URL.revokeObjectURL(photoPreview);
+                          }
+                          setClearPhoto(false);
+                          setPhotoPreview(URL.createObjectURL(file));
+                        }
+                      }}
+                    />
+                    {photoPreview ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setPhotoFile(null);
+                          setPhotoPreview("");
+                          setClearPhoto(true);
+                        }}
+                      >
+                        Supprimer la photo
+                      </Button>
+                    ) : null}
+                    <p className="text-xs text-muted-foreground">
+                      Formats acceptés : JPG, PNG, WEBP (max 2 Mo).
+                    </p>
+                  </div>
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label>Ancienneté CMA</Label>
-                <Input
-                  type="number"
-                  value={ancienneteCma}
-                  onChange={(e) => setAncienneteCma(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>N° carte CMA</Label>
-                <Input value={numeroCarte} onChange={(e) => setNumeroCarte(e.target.value)} />
-              </div>
-            </>
-          ) : null}
-          <div className="space-y-2">
-            <Label>Niveau étude</Label>
-            <Input value={niveauEtudes} onChange={(e) => setNiveauEtudes(e.target.value)} />
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label>Lieu de résidence</Label>
-            <Input value={lieuResidence} onChange={(e) => setLieuResidence(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>Zone</Label>
-            <Input value={zone} onChange={(e) => setZone(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>Photo du fidèle</Label>
-            {photoPreview ? (
-              <img
-                src={photoPreview}
-                alt="Aperçu fidèle"
-                className="h-24 w-24 rounded-lg object-cover ring-1 ring-border"
-              />
-            ) : (
-              <div className="h-24 w-24 rounded-lg bg-muted" />
-            )}
-            <Input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                const file = e.target.files?.[0] ?? null;
-                setPhotoFile(file);
-                if (file) {
-                  if (photoPreview.startsWith("blob:")) {
-                    URL.revokeObjectURL(photoPreview);
-                  }
-                  setClearPhoto(false);
-                  setPhotoPreview(URL.createObjectURL(file));
-                }
-              }}
-            />
-            {photoPreview ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setPhotoFile(null);
-                  setPhotoPreview("");
-                  setClearPhoto(true);
-                }}
-              >
-                Supprimer la photo
-              </Button>
-            ) : null}
-            <p className="text-xs text-muted-foreground">
-              Formats acceptés : JPG, PNG, WEBP (max 2 Mo).
-            </p>
-          </div>
+
           <div className="flex gap-2">
             <Button type="submit" disabled={loading}>
               Enregistrer

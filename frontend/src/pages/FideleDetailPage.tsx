@@ -36,6 +36,7 @@ type FideleDetail = {
   statutProfessionnel?: string | null;
   domaineActivite?: string | null;
   statutMatrimonial?: string | null;
+  famille?: string | null;
   estBaptise: boolean;
   anneeBapteme?: number | null;
   activiteReligieuse1?: string | null;
@@ -58,9 +59,15 @@ type FideleDetail = {
     role?: string | null;
     departement: { nom: string; type: string };
   }[];
-  presences: { present: boolean; culte: { titre: string; date: string } }[];
-  cotisations: { mois: number; annee: number; montant: number; statut: string }[];
-  dons: { montant: number; objet?: string | null; date: string }[];
+  presences: { id: number; present: boolean; culte: { titre: string; date: string } }[];
+  cotisations: {
+    id: number;
+    mois: number;
+    annee: number;
+    montant: number;
+    statut: string;
+  }[];
+  dons: { id: number; montant: number; objet?: string | null; date: string }[];
 };
 
 export function FideleDetailPage() {
@@ -166,6 +173,7 @@ export function FideleDetailPage() {
             <Dt label="Statut pro." v={f.statutProfessionnel} />
             <Dt label="Domaine" v={f.domaineActivite} />
             <Dt label="Matrimonial" v={f.statutMatrimonial} />
+            <Dt label="Famille" v={f.famille} />
             <Dt label="Année baptême" v={f.anneeBapteme?.toString()} />
             <Dt label="N° carte" v={f.numeroCarte} />
             <Dt label="Résidence" v={f.lieuResidence} />
@@ -213,8 +221,8 @@ export function FideleDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {f.presences.map((p, i) => (
-                <TableRow key={i}>
+              {f.presences.map((p) => (
+                <TableRow key={p.id}>
                   <TableCell>{p.culte.titre}</TableCell>
                   <TableCell>{formatDateFR(p.culte.date)}</TableCell>
                   <TableCell>{p.present ? "Oui" : "Non"}</TableCell>
@@ -236,7 +244,7 @@ export function FideleDetailPage() {
               </TableHeader>
               <TableBody>
                 {f.cotisations.map((c) => (
-                  <TableRow key={`${c.annee}-${c.mois}`}>
+                  <TableRow key={c.id}>
                     <TableCell>
                       {c.mois}/{c.annee}
                     </TableCell>
@@ -259,7 +267,7 @@ export function FideleDetailPage() {
               </TableHeader>
               <TableBody>
                 {f.dons.map((d) => (
-                  <TableRow key={d.date + d.montant}>
+                  <TableRow key={d.id}>
                     <TableCell>{formatDateFR(d.date)}</TableCell>
                     <TableCell>{d.objet ?? "—"}</TableCell>
                     <TableCell>{formatFCFA(d.montant)}</TableCell>

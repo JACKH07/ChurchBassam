@@ -7,6 +7,7 @@ import {
   parseWorkbookRows,
   upsertFidelesFromRows,
 } from "../src/services/excelFidele";
+import { invalidateFideleStatsCache } from "../src/controllers/fideleController";
 
 loadEnv({ path: path.resolve(__dirname, "..", ".env") });
 
@@ -22,6 +23,7 @@ async function main() {
   const rows = parseWorkbookRows(wb);
   const year = new Date().getFullYear();
   const r = await upsertFidelesFromRows(prisma, rows, year);
+  invalidateFideleStatsCache();
   console.log(
     `Import ${file}: ${rows.length} lignes traitées, créés ${r.created}, mis à jour ${r.updated}`
   );

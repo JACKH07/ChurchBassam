@@ -18,12 +18,23 @@ import { ActivitesPage } from "@/pages/ActivitesPage";
 import { AnnoncesPage } from "@/pages/AnnoncesPage";
 import { RapportsPage } from "@/pages/RapportsPage";
 import { ParametresPage } from "@/pages/ParametresPage";
+import { StaffLoginPage } from "@/pages/StaffLoginPage";
+import { SuperAdminLoginPage } from "@/pages/SuperAdminLoginPage";
+import { PasteurLoginPage } from "@/pages/PasteurLoginPage";
+import { TresorierLoginPage } from "@/pages/TresorierLoginPage";
+import { SecretaireLoginPage } from "@/secretaire/login";
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/staff/login" element={<StaffLoginPage />} />
+          <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
+          <Route path="/pasteur/login" element={<PasteurLoginPage />} />
+          <Route path="/admin/login" element={<Navigate to="/super-admin/login" replace />} />
+          <Route path="/secretaire/login" element={<SecretaireLoginPage />} />
+          <Route path="/tresorier/login" element={<TresorierLoginPage />} />
           <Route path="/inscription" element={<FideleFormPage />} />
           <Route element={<RequireAuth />}>
             <Route path="/membre" element={<MembrePage />} />

@@ -2,15 +2,23 @@ import { Router } from "express";
 import { authenticate } from "../middlewares/authenticate";
 import { authorize } from "../middlewares/authorize";
 import {
+  ROLES_ACTIVITES_GESTION,
+  ROLES_ACTIVITES_LECTURE,
   ROLES_DASHBOARD,
+  ROLES_DASHBOARD_PAR_COMMUNAUTE,
   ROLES_EDIT_FIDELES,
   ROLES_FINANCES,
   ROLES_IMPORT_EXPORT_FIDELES,
   ROLES_PARAMETRES,
   ROLES_PRESENCES,
   ROLES_RAPPORTS,
+  ROLES_SUPER_ADMIN_ONLY,
   ROLES_VIEW_FIDELES,
   ROLES_CULTE_LECTURE,
+  ROLES_CULTES_GESTION,
+  ROLES_CULTES_SUPPRESSION,
+  ROLES_CULTES_CREATION,
+  ROLES_ANNONCES_GESTION,
 } from "../constants/permissions";
 import { Role } from "@prisma/client";
 import { validateBody } from "../middlewares/validate";
@@ -39,6 +47,13 @@ r.get(
   authenticate,
   authorize(...ROLES_DASHBOARD),
   dashboard.summary
+);
+
+r.get(
+  "/dashboard/par-communaute",
+  authenticate,
+  authorize(...ROLES_DASHBOARD_PAR_COMMUNAUTE),
+  dashboard.parCommunaute
 );
 
 r.get(
@@ -143,19 +158,19 @@ r.get("/cultes/:id", authenticate, authorize(...ROLES_CULTE_LECTURE), culte.getB
 r.post(
   "/cultes",
   authenticate,
-  authorize(...ROLES_PRESENCES),
+  authorize(...ROLES_CULTES_CREATION),
   culte.create
 );
 r.patch(
   "/cultes/:id",
   authenticate,
-  authorize(...ROLES_PRESENCES),
+  authorize(...ROLES_CULTES_GESTION),
   culte.updateDetails
 );
 r.delete(
   "/cultes/:id",
   authenticate,
-  authorize(...ROLES_PRESENCES),
+  authorize(...ROLES_CULTES_SUPPRESSION),
   culte.remove
 );
 r.get(
@@ -196,6 +211,12 @@ r.get(
   authorize(...ROLES_FINANCES),
   finance.offrandesParCulte
 );
+r.get(
+  "/finances/offrandes",
+  authenticate,
+  authorize(...ROLES_FINANCES),
+  finance.listOffrandes
+);
 r.post(
   "/finances/offrandes",
   authenticate,
@@ -220,6 +241,12 @@ r.post(
   authorize(...ROLES_FINANCES),
   finance.createCotisation
 );
+r.delete(
+  "/finances/cotisations/:id",
+  authenticate,
+  authorize(...ROLES_FINANCES),
+  finance.deleteCotisation
+);
 r.get(
   "/finances/dons",
   authenticate,
@@ -231,6 +258,12 @@ r.post(
   authenticate,
   authorize(...ROLES_FINANCES),
   finance.createDon
+);
+r.delete(
+  "/finances/dons/:id",
+  authenticate,
+  authorize(...ROLES_FINANCES),
+  finance.deleteDon
 );
 r.get(
   "/finances/depenses",
@@ -244,6 +277,12 @@ r.post(
   authorize(...ROLES_FINANCES),
   finance.createDepense
 );
+r.delete(
+  "/finances/depenses/:id",
+  authenticate,
+  authorize(...ROLES_FINANCES),
+  finance.deleteDepense
+);
 r.get(
   "/finances/bilan",
   authenticate,
@@ -254,65 +293,50 @@ r.get(
 r.get(
   "/activites",
   authenticate,
-  authorize(...ROLES_DASHBOARD),
+  authorize(...ROLES_ACTIVITES_LECTURE),
   activite.list
 );
 r.post(
   "/activites",
   authenticate,
-  authorize(
-    Role.SUPER_ADMIN,
-    Role.PASTEUR,
-    Role.SECRETAIRE,
-    Role.RESPONSABLE
-  ),
+  authorize(...ROLES_ACTIVITES_GESTION),
   activite.create
 );
 r.put(
   "/activites/:id",
   authenticate,
-  authorize(
-    Role.SUPER_ADMIN,
-    Role.PASTEUR,
-    Role.SECRETAIRE,
-    Role.RESPONSABLE
-  ),
+  authorize(...ROLES_ACTIVITES_GESTION),
   activite.update
 );
 r.delete(
   "/activites/:id",
   authenticate,
-  authorize(Role.SUPER_ADMIN, Role.PASTEUR, Role.SECRETAIRE),
+  authorize(...ROLES_ACTIVITES_GESTION),
   activite.remove
 );
 r.get(
   "/activites/calendrier",
   authenticate,
-  authorize(...ROLES_DASHBOARD),
+  authorize(...ROLES_ACTIVITES_LECTURE),
   activite.calendrier
 );
 
 r.get(
   "/annonces",
   authenticate,
-  authorize(...ROLES_DASHBOARD),
+  authorize(...ROLES_ANNONCES_GESTION),
   annonce.list
 );
 r.post(
   "/annonces",
   authenticate,
-  authorize(
-    Role.SUPER_ADMIN,
-    Role.PASTEUR,
-    Role.SECRETAIRE,
-    Role.RESPONSABLE
-  ),
+  authorize(...ROLES_ANNONCES_GESTION),
   annonce.create
 );
 r.delete(
   "/annonces/:id",
   authenticate,
-  authorize(Role.SUPER_ADMIN, Role.PASTEUR, Role.SECRETAIRE),
+  authorize(...ROLES_ANNONCES_GESTION),
   annonce.remove
 );
 
