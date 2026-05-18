@@ -7,6 +7,7 @@ const client_1 = require("@prisma/client");
 const communauteScope_1 = require("../utils/communauteScope");
 const permissions_1 = require("../constants/permissions");
 const communautes_1 = require("../constants/communautes");
+const familleStats_1 = require("../utils/familleStats");
 function fideleWhereZone(official) {
     const values = (0, communautes_1.zoneValuesForOfficial)(official);
     return { zone: { in: values } };
@@ -53,6 +54,7 @@ async function kpiPourZone(official, startMois, endMois, mois, annee) {
     }))._sum.montant ?? 0;
     const hommes = await prisma_1.prisma.fidele.count({ where: { ...zWhere, genre: "M" } });
     const femmes = await prisma_1.prisma.fidele.count({ where: { ...zWhere, genre: "F" } });
+    const byFamille = await (0, familleStats_1.queryFamillesStats)(official);
     return {
         zone: official,
         totalMembres,
@@ -66,6 +68,8 @@ async function kpiPourZone(official, startMois, endMois, mois, annee) {
         tauxPresenceMoisPct,
         cotisationsMoisFCFA,
         nbCultesMois: cultesMois.length,
+        byFamille,
+        nbFamilles: byFamille.length,
     };
 }
 async function summary(req, res) {
@@ -142,7 +146,10 @@ async function parCommunaute(req, res) {
     const annee = now.getFullYear();
     const startMois = new Date(annee, mois - 1, 1);
     const endMois = new Date(annee, mois, 0, 23, 59, 59);
-    const communautes = await Promise.all(communautes_1.COMMUNAUTES_ZONES.map((z) => kpiPourZone(z, startMois, endMois, mois, annee)));
+    const [communautes, familles] = await Promise.all([
+        Promise.all(communautes_1.COMMUNAUTES_ZONES.map((z) => kpiPourZone(z, startMois, endMois, mois, annee))),
+        (0, familleStats_1.queryFamillesStats)(),
+    ]);
     const zonesOfficielles = [
         ...new Set(communautes_1.COMMUNAUTES_ZONES.flatMap((z) => (0, communautes_1.zoneValuesForOfficial)(z))),
     ];
@@ -163,6 +170,7 @@ async function parCommunaute(req, res) {
     return res.json({
         periode: { mois, annee },
         communautes,
+        familles,
         autres: { zone: "AUTRES", totalMembres: autresMembres },
         sansZone: { totalMembres: sansZone },
         totaux,

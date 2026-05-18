@@ -12,6 +12,11 @@ import {
   fideleUpdateSchema,
 } from "../schemas/fidele";
 import { mergeFideleWhere, fideleWhereCommunaute } from "../utils/communauteScope";
+import { queryFamillesStats } from "../utils/familleStats";
+import {
+  normalizeCommunauteZone,
+  type CommunauteZone,
+} from "../constants/communautes";
 import { Role } from "@prisma/client";
 
 const STATS_CACHE_TTL_MS = 30_000;
@@ -180,45 +185,11 @@ export async function stats(req: Request, res: Response) {
     }),
   ]);
 
-  let byFamille: { famille: string; total: bigint; actifs: bigint; inactifs: bigint }[] = [];
-  try {
-    byFamille =
-      Object.keys(zoneScope).length > 0 && zoneScope.zone
-        ? await prisma.$queryRaw<
-            { famille: string; total: bigint; actifs: bigint; inactifs: bigint }[]
-          >`
-            SELECT
-              famille,
-              COUNT(*) AS total,
-              SUM(CASE WHEN estActif = true THEN 1 ELSE 0 END) AS actifs,
-              SUM(CASE WHEN estActif = false THEN 1 ELSE 0 END) AS inactifs
-            FROM Fidele
-            WHERE categorie = 'ADULTE'
-              AND famille IS NOT NULL
-              AND TRIM(famille) <> ''
-              AND zone = ${zoneScope.zone}
-            GROUP BY famille
-            ORDER BY total DESC
-          `
-        : await prisma.$queryRaw<
-            { famille: string; total: bigint; actifs: bigint; inactifs: bigint }[]
-          >`
-            SELECT
-              famille,
-              COUNT(*) AS total,
-              SUM(CASE WHEN estActif = true THEN 1 ELSE 0 END) AS actifs,
-              SUM(CASE WHEN estActif = false THEN 1 ELSE 0 END) AS inactifs
-            FROM Fidele
-            WHERE categorie = 'ADULTE'
-              AND famille IS NOT NULL
-              AND TRIM(famille) <> ''
-            GROUP BY famille
-            ORDER BY total DESC
-          `;
-  } catch {
-    // Compatibilité DB: certaines instances n'ont pas encore la colonne famille.
-    byFamille = [];
-  }
+  const zonePourFamilles =
+    Object.keys(zoneScope).length > 0 && zoneScope.zone
+      ? normalizeCommunauteZone(String(zoneScope.zone)) ?? undefined
+      : undefined;
+  const byFamille = await queryFamillesStats(zonePourFamilles as CommunauteZone | undefined);
 
   const topActivites = [...activites1]
     .filter(
@@ -251,12 +222,7 @@ export async function stats(req: Request, res: Response) {
       statut: s.statutMatrimonial,
       count: s._count._all,
     })),
-    byFamille: byFamille.map((f) => ({
-      famille: f.famille,
-      total: Number(f.total),
-      actifs: Number(f.actifs),
-      inactifs: Number(f.inactifs),
-    })),
+    byFamille,
     baptemes: bapt.map((b) => ({
       estBaptise: b.estBaptise,
       count: b._count._all,

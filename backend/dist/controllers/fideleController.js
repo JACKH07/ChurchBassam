@@ -49,6 +49,8 @@ const prisma_1 = require("../prisma");
 const excelFidele_1 = require("../services/excelFidele");
 const fidele_1 = require("../schemas/fidele");
 const communauteScope_1 = require("../utils/communauteScope");
+const familleStats_1 = require("../utils/familleStats");
+const communautes_1 = require("../constants/communautes");
 const client_1 = require("@prisma/client");
 const STATS_CACHE_TTL_MS = 30_000;
 let fideleStatsCache = null;
@@ -193,42 +195,10 @@ async function stats(req, res) {
             where: m({ profession: { not: null } }),
         }),
     ]);
-    let byFamille = [];
-    try {
-        byFamille =
-            Object.keys(zoneScope).length > 0 && zoneScope.zone
-                ? await prisma_1.prisma.$queryRaw `
-            SELECT
-              famille,
-              COUNT(*) AS total,
-              SUM(CASE WHEN estActif = true THEN 1 ELSE 0 END) AS actifs,
-              SUM(CASE WHEN estActif = false THEN 1 ELSE 0 END) AS inactifs
-            FROM Fidele
-            WHERE categorie = 'ADULTE'
-              AND famille IS NOT NULL
-              AND TRIM(famille) <> ''
-              AND zone = ${zoneScope.zone}
-            GROUP BY famille
-            ORDER BY total DESC
-          `
-                : await prisma_1.prisma.$queryRaw `
-            SELECT
-              famille,
-              COUNT(*) AS total,
-              SUM(CASE WHEN estActif = true THEN 1 ELSE 0 END) AS actifs,
-              SUM(CASE WHEN estActif = false THEN 1 ELSE 0 END) AS inactifs
-            FROM Fidele
-            WHERE categorie = 'ADULTE'
-              AND famille IS NOT NULL
-              AND TRIM(famille) <> ''
-            GROUP BY famille
-            ORDER BY total DESC
-          `;
-    }
-    catch {
-        // Compatibilité DB: certaines instances n'ont pas encore la colonne famille.
-        byFamille = [];
-    }
+    const zonePourFamilles = Object.keys(zoneScope).length > 0 && zoneScope.zone
+        ? (0, communautes_1.normalizeCommunauteZone)(String(zoneScope.zone)) ?? undefined
+        : undefined;
+    const byFamille = await (0, familleStats_1.queryFamillesStats)(zonePourFamilles);
     const topActivites = [...activites1]
         .filter((a) => a.activiteReligieuse1 &&
         String(a.activiteReligieuse1).trim() &&
@@ -255,12 +225,7 @@ async function stats(req, res) {
             statut: s.statutMatrimonial,
             count: s._count._all,
         })),
-        byFamille: byFamille.map((f) => ({
-            famille: f.famille,
-            total: Number(f.total),
-            actifs: Number(f.actifs),
-            inactifs: Number(f.inactifs),
-        })),
+        byFamille,
         baptemes: bapt.map((b) => ({
             estBaptise: b.estBaptise,
             count: b._count._all,

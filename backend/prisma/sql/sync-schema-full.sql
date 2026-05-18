@@ -22,7 +22,7 @@ ALTER TABLE `Culte` ADD COLUMN IF NOT EXISTS `dirigeant`   VARCHAR(191) NULL;
 ALTER TABLE `Culte` ADD COLUMN IF NOT EXISTS `nbPresents`  INT          NULL;
 ALTER TABLE `Culte` ADD COLUMN IF NOT EXISTS `nbVisiteurs` INT          NULL;
 
--- ─── Index (ignorés s'ils existent déjà) ───
+-- ─── Index ignorés (s'ils existent déjà) ───
 CREATE INDEX IF NOT EXISTS `Fidele_nomPrenoms_idx`            ON `Fidele`(`nomPrenoms`);
 CREATE INDEX IF NOT EXISTS `Fidele_categorie_idx`             ON `Fidele`(`categorie`);
 CREATE INDEX IF NOT EXISTS `Fidele_classeEcoleDimanche_idx`   ON `Fidele`(`classeEcoleDimanche`);

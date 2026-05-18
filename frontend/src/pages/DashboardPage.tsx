@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import api, { ROLES_FINANCES, ROLES_PRESENCES, roleCan } from "@/api/client";
 import { TreasurerDashboard } from "@/pages/dashboard/TreasurerDashboard";
 import { CommunautesDashboardSection } from "@/pages/dashboard/CommunautesDashboardSection";
+import {
+  FamillesDashboardSection,
+  type FamilleStatRow,
+} from "@/pages/dashboard/FamillesDashboardSection";
 import { useAuth } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -258,11 +262,8 @@ export function DashboardPage() {
       }))
       .slice(0, 10) ?? [];
 
-  const familleData =
-    (statsSafe.byFamille as
-      | { famille: string; total: number; actifs: number; inactifs: number }[]
-      | undefined
-    )?.slice(0, 10) ?? [];
+  const famillesStats =
+    (statsSafe.byFamille as FamilleStatRow[] | undefined) ?? [];
 
   const categorieData = [
     { name: "Adultes (Temple)", value: (statsSafe.totalAdultes as number | undefined) ?? 0 },
@@ -344,6 +345,15 @@ export function DashboardPage() {
       ) : null}
 
       {voirParCommunaute ? <CommunautesDashboardSection /> : null}
+
+      <FamillesDashboardSection
+        familles={famillesStats}
+        description={
+          scopeZone
+            ? `Familles des adultes pour la communauté « ${scopeZone} ».`
+            : "Toutes les familles renseignées pour les adultes du Temple."
+        }
+      />
 
       <div
         className={`grid gap-4 sm:grid-cols-2 ${peutVoirFinancesEglise ? "xl:grid-cols-6" : "xl:grid-cols-5"}`}
@@ -646,57 +656,36 @@ export function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>
-              {familleData.length > 0
-                ? "Statut par famille (adultes)"
-                : "Professions (top — famille non renseignée)"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="h-72">
-            {familleData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%" key={`fam-${statsChartKey}`}>
-                <BarChart data={familleData} margin={{ top: 8, right: 8, left: 0, bottom: 56 }}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="famille"
-                    interval={0}
-                    angle={-20}
-                    textAnchor="end"
-                    height={80}
-                  />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="actifs" stackId="a" fill="#2E7D32" name="Actifs" />
-                  <Bar dataKey="inactifs" stackId="a" fill="#C62828" name="Inactifs" />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : professionData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%" key={`pro-${statsChartKey}`}>
-                <BarChart data={professionData} margin={{ top: 8, right: 8, left: 0, bottom: 56 }}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="name"
-                    interval={0}
-                    angle={-20}
-                    textAnchor="end"
-                    height={80}
-                  />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#6A1B9A" name="Membres" />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Colonne « famille » absente du fichier Excel. Les zones et communautés restent visibles
-                dans le graphique « Zones » ci-dessus.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        {famillesStats.length === 0 ? (
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Professions (top)</CardTitle>
+            </CardHeader>
+            <CardContent className="h-72">
+              {professionData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%" key={`pro-${statsChartKey}`}>
+                  <BarChart data={professionData} margin={{ top: 8, right: 8, left: 0, bottom: 56 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="name"
+                      interval={0}
+                      angle={-20}
+                      textAnchor="end"
+                      height={80}
+                    />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Bar dataKey="count" fill="#6A1B9A" name="Membres" />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Aucune profession renseignée dans le fichier d’identification.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

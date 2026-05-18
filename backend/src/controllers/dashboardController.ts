@@ -8,6 +8,7 @@ import {
   type CommunauteZone,
   zoneValuesForOfficial,
 } from "../constants/communautes";
+import { queryFamillesStats } from "../utils/familleStats";
 
 function fideleWhereZone(official: CommunauteZone) {
   const values = zoneValuesForOfficial(official);
@@ -65,6 +66,7 @@ async function kpiPourZone(official: CommunauteZone, startMois: Date, endMois: D
 
   const hommes = await prisma.fidele.count({ where: { ...zWhere, genre: "M" } });
   const femmes = await prisma.fidele.count({ where: { ...zWhere, genre: "F" } });
+  const byFamille = await queryFamillesStats(official);
 
   return {
     zone: official,
@@ -79,6 +81,8 @@ async function kpiPourZone(official: CommunauteZone, startMois: Date, endMois: D
     tauxPresenceMoisPct,
     cotisationsMoisFCFA,
     nbCultesMois: cultesMois.length,
+    byFamille,
+    nbFamilles: byFamille.length,
   };
 }
 
@@ -168,9 +172,10 @@ export async function parCommunaute(req: Request, res: Response) {
   const startMois = new Date(annee, mois - 1, 1);
   const endMois = new Date(annee, mois, 0, 23, 59, 59);
 
-  const communautes = await Promise.all(
-    COMMUNAUTES_ZONES.map((z) => kpiPourZone(z, startMois, endMois, mois, annee))
-  );
+  const [communautes, familles] = await Promise.all([
+    Promise.all(COMMUNAUTES_ZONES.map((z) => kpiPourZone(z, startMois, endMois, mois, annee))),
+    queryFamillesStats(),
+  ]);
 
   const zonesOfficielles = [
     ...new Set(COMMUNAUTES_ZONES.flatMap((z) => zoneValuesForOfficial(z))),
@@ -198,6 +203,7 @@ export async function parCommunaute(req: Request, res: Response) {
   return res.json({
     periode: { mois, annee },
     communautes,
+    familles,
     autres: { zone: "AUTRES", totalMembres: autresMembres },
     sansZone: { totalMembres: sansZone },
     totaux,

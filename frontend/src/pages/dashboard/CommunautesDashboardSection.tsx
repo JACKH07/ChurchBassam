@@ -2,16 +2,7 @@ import { useEffect, useState } from "react";
 import api from "@/api/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatFCFA } from "@/lib/utils";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
+import type { FamilleStatRow } from "@/pages/dashboard/FamillesDashboardSection";
 
 export type CommunauteKpi = {
   zone: string;
@@ -26,11 +17,14 @@ export type CommunauteKpi = {
   tauxPresenceMoisPct: number;
   cotisationsMoisFCFA: number;
   nbCultesMois: number;
+  byFamille?: FamilleStatRow[];
+  nbFamilles?: number;
 };
 
 type ParCommunautePayload = {
   periode: { mois: number; annee: number };
   communautes: CommunauteKpi[];
+  familles?: FamilleStatRow[];
   autres: { zone: string; totalMembres: number };
   sansZone: { totalMembres: number };
   totaux: {
@@ -79,17 +73,6 @@ export function CommunautesDashboardSection() {
       </p>
     );
   }
-
-  const chartMembres = data.communautes.map((c) => ({
-    name: c.zone,
-    actifs: c.membresActifs,
-    inactifs: c.membresInactifs,
-  }));
-
-  const chartPresence = data.communautes.map((c) => ({
-    name: c.zone,
-    taux: c.tauxPresenceMoisPct,
-  }));
 
   return (
     <section className="space-y-6">
@@ -153,6 +136,9 @@ export function CommunautesDashboardSection() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {c.membresInactifs} inactif(s) · {c.nbCultesMois} culte(s) ce mois
+                  {(c.nbFamilles ?? c.byFamille?.length ?? 0) > 0
+                    ? ` · ${c.nbFamilles ?? c.byFamille?.length} famille(s)`
+                    : null}
                 </p>
               </div>
             </CardContent>
@@ -171,43 +157,51 @@ export function CommunautesDashboardSection() {
         </p>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Membres actifs / inactifs par communauté</CardTitle>
-          </CardHeader>
-          <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartMembres}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" interval={0} angle={-12} textAnchor="end" height={56} />
-                <YAxis allowDecimals={false} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="actifs" stackId="a" fill="#2E7D32" name="Actifs" />
-                <Bar dataKey="inactifs" stackId="a" fill="#C62828" name="Inactifs" />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+      {data.communautes.some((c) => (c.byFamille?.length ?? 0) > 0) ? (
+        <div className="space-y-4">
+          <h4 className="text-base font-semibold text-cma-navy">Familles par communauté</h4>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {data.communautes.map((c, i) => (
+              <Card
+                key={`fam-${c.zone}`}
+                className="border-l-4"
+                style={{ borderLeftColor: CHART_COLORS[i % CHART_COLORS.length] }}
+              >
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm text-cma-navy">{c.zone}</CardTitle>
+                </CardHeader>
+                <CardContent className="overflow-x-auto text-sm">
+                  {(c.byFamille?.length ?? 0) === 0 ? (
+                    <p className="text-muted-foreground">Aucune famille renseignée.</p>
+                  ) : (
+                    <table className="w-full">
+                      <thead>
+                        <tr className="border-b text-left text-xs text-muted-foreground">
+                          <th className="pb-1 pr-2">Famille</th>
+                          <th className="pb-1 text-right">T.</th>
+                          <th className="pb-1 text-right text-emerald-700">A.</th>
+                          <th className="pb-1 text-right text-red-700">I.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {c.byFamille!.map((f) => (
+                          <tr key={f.famille} className="border-b border-border/50 last:border-0">
+                            <td className="py-1 pr-2 font-medium">{f.famille}</td>
+                            <td className="py-1 text-right">{f.total}</td>
+                            <td className="py-1 text-right text-emerald-700">{f.actifs}</td>
+                            <td className="py-1 text-right text-red-700">{f.inactifs}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Présence moyenne du mois (%)</CardTitle>
-          </CardHeader>
-          <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartPresence}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" interval={0} angle={-12} textAnchor="end" height={56} />
-                <YAxis domain={[0, 100]} />
-                <Tooltip formatter={(v: number) => [`${v} %`, "Taux"]} />
-                <Bar dataKey="taux" fill="#1B3A6B" name="Présence" />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
     </section>
   );
 }
