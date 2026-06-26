@@ -45,6 +45,13 @@ export const fideleCreateSchema = z.object({
   codeMembre: z.string().optional(),
 });
 
+/** Champs autorisés pour l’inscription publique (/inscription). */
+export const fideleInscriptionSchema = fideleCreateSchema.omit({
+  codeMembre: true,
+  estActif: true,
+  notes: true,
+});
+
 export const fideleUpdateSchema = fideleCreateSchema.partial();
 
 export const fideleListQuerySchema = z.object({

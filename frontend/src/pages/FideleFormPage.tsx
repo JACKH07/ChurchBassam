@@ -22,6 +22,7 @@ export function FideleFormPage() {
   const isEditMode = Boolean(
     id && /^\d+$/.test(id) && location.pathname.endsWith("/edit")
   );
+  const isPublicInscription = location.pathname === "/inscription";
   const initialCategorie = searchParams.get("categorie");
   const categorieFromUrl =
     initialCategorie === "ECOLE_DIMANCHE" || initialCategorie === "ADULTE"
@@ -64,6 +65,10 @@ export function FideleFormPage() {
   const [initialLoading, setInitialLoading] = useState(isEditMode);
   const [fetchError, setFetchError] = useState("");
   const [error, setError] = useState("");
+  const [inscriptionSuccess, setInscriptionSuccess] = useState<{
+    codeMembre: string;
+    nomPrenoms: string;
+  } | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [clearPhoto, setClearPhoto] = useState(false);
@@ -314,15 +319,28 @@ export function FideleFormPage() {
           zone: zone || null,
           photoUrl: clearPhoto ? null : undefined,
         };
-        const { data } = await api.post("/fideles", {
-          ...payload,
-        });
+        const { data } = isPublicInscription
+          ? await api.post<{ id: number; codeMembre: string; nomPrenoms: string }>(
+              "/fideles/inscription",
+              { ...payload }
+            )
+          : await api.post("/fideles", { ...payload });
         if (photoFile) {
           const fd = new FormData();
           fd.append("photo", photoFile);
-          await api.post(`/fideles/${data.id}/photo`, fd, {
+          const photoPath = isPublicInscription
+            ? `/fideles/inscription/${data.id}/photo`
+            : `/fideles/${data.id}/photo`;
+          await api.post(photoPath, fd, {
             headers: { "Content-Type": "multipart/form-data" },
           });
+        }
+        if (isPublicInscription) {
+          setInscriptionSuccess({
+            codeMembre: data.codeMembre,
+            nomPrenoms: data.nomPrenoms,
+          });
+          return;
         }
         navigate(`/fideles/${data.id}`);
       }
@@ -365,6 +383,28 @@ export function FideleFormPage() {
     );
   }
 
+  if (inscriptionSuccess) {
+    return (
+      <Card className="mx-auto max-w-lg">
+        <CardHeader>
+          <CardTitle className="text-cma-navy">Inscription enregistrée</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Merci <strong>{inscriptionSuccess.nomPrenoms}</strong>, votre fiche a bien été
+            enregistrée.
+          </p>
+          <p className="rounded-md border bg-muted/30 p-4 text-center font-mono text-lg font-semibold text-cma-navy">
+            {inscriptionSuccess.codeMembre}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Conservez ce code membre. L’équipe de l’église pourra vous identifier avec.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card className="max-w-6xl">
       <CardHeader>
@@ -373,7 +413,9 @@ export function FideleFormPage() {
             ? nomPrenoms.trim()
               ? `Modifier : ${nomPrenoms}`
               : "Modifier fidèle"
-            : "Nouveau fidèle"}
+            : isPublicInscription
+              ? "Inscription"
+              : "Nouveau fidèle"}
         </CardTitle>
         {isEditMode && id ? (
           <p className="text-sm text-muted-foreground">Fiche n° {id} — mettez à jour les champs puis enregistrez.</p>

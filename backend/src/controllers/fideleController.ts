@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import * as XLSX from "xlsx";
+import { z } from "zod";
 import { prisma } from "../prisma";
 import { Prisma } from "@prisma/client";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../services/excelFidele";
 import {
   fideleCreateSchema,
+  fideleInscriptionSchema,
   fideleListQuerySchema,
   fideleUpdateSchema,
 } from "../schemas/fidele";
@@ -47,6 +49,54 @@ async function nextCodeMembre(): Promise<string> {
     if (!exists) return candidate;
     seq += 1;
   }
+}
+
+type FideleCreateBody = Omit<z.infer<typeof fideleCreateSchema>, "codeMembre">;
+
+function buildFideleCreateData(
+  rest: FideleCreateBody,
+  codeMembre: string,
+  options?: { zoneImposee?: string; estActif?: boolean }
+): Prisma.FideleCreateInput {
+  return {
+    codeMembre,
+    categorie: rest.categorie ?? "ADULTE",
+    nomPrenoms: rest.nomPrenoms,
+    genre: rest.genre,
+    contact: rest.contact ?? undefined,
+    email: rest.email ?? undefined,
+    dateNaissance: rest.dateNaissance ?? undefined,
+    statutFamilialEnfant: rest.statutFamilialEnfant ?? undefined,
+    orphelinDetail: rest.orphelinDetail ?? undefined,
+    classeEcoleDimanche: rest.classeEcoleDimanche ?? undefined,
+    responsableClasse: rest.responsableClasse ?? undefined,
+    parentNomTuteur: rest.parentNomTuteur ?? undefined,
+    parentContact: rest.parentContact ?? undefined,
+    parentAdresse: rest.parentAdresse ?? undefined,
+    lieuNaissance: rest.lieuNaissance ?? undefined,
+    profession: rest.profession ?? undefined,
+    statutProfessionnel: rest.statutProfessionnel ?? undefined,
+    domaineActivite: rest.domaineActivite ?? undefined,
+    statutMatrimonial: rest.statutMatrimonial ?? undefined,
+    famille: rest.famille ?? undefined,
+    estBaptise: rest.estBaptise ?? false,
+    anneeBapteme: rest.anneeBapteme ?? undefined,
+    activiteReligieuse1: rest.activiteReligieuse1 ?? undefined,
+    activiteReligieuse2: rest.activiteReligieuse2 ?? undefined,
+    ancienneCommunaute: rest.ancienneCommunaute ?? undefined,
+    ancienneteCma: rest.ancienneteCma ?? undefined,
+    numeroCarte: rest.numeroCarte ?? undefined,
+    lieuResidence: rest.lieuResidence ?? undefined,
+    zone: options?.zoneImposee ?? rest.zone ?? undefined,
+    photoUrl: rest.photoUrl ?? undefined,
+    adresseComplete: rest.adresseComplete ?? undefined,
+    niveauEtudes: rest.niveauEtudes ?? undefined,
+    groupeCellule: rest.groupeCellule ?? undefined,
+    responsabilite: rest.responsabilite ?? undefined,
+    dateAdhesion: rest.dateAdhesion ?? undefined,
+    estActif: options?.estActif ?? rest.estActif ?? true,
+    notes: rest.notes ?? undefined,
+  };
 }
 
 export async function list(req: Request, res: Response) {
@@ -340,48 +390,38 @@ export async function create(req: Request, res: Response) {
   const zoneImposee =
     Object.keys(scope).length > 0 && typeof scope.zone === "string" ? scope.zone : undefined;
   const f = await prisma.fidele.create({
-    data: {
-      codeMembre,
-      categorie: rest.categorie ?? "ADULTE",
-      nomPrenoms: rest.nomPrenoms,
-      genre: rest.genre,
-      contact: rest.contact ?? undefined,
-      email: rest.email ?? undefined,
-      dateNaissance: rest.dateNaissance ?? undefined,
-      statutFamilialEnfant: rest.statutFamilialEnfant ?? undefined,
-      orphelinDetail: rest.orphelinDetail ?? undefined,
-      classeEcoleDimanche: rest.classeEcoleDimanche ?? undefined,
-      responsableClasse: rest.responsableClasse ?? undefined,
-      parentNomTuteur: rest.parentNomTuteur ?? undefined,
-      parentContact: rest.parentContact ?? undefined,
-      parentAdresse: rest.parentAdresse ?? undefined,
-      lieuNaissance: rest.lieuNaissance ?? undefined,
-      profession: rest.profession ?? undefined,
-      statutProfessionnel: rest.statutProfessionnel ?? undefined,
-      domaineActivite: rest.domaineActivite ?? undefined,
-      statutMatrimonial: rest.statutMatrimonial ?? undefined,
-      famille: rest.famille ?? undefined,
-      estBaptise: rest.estBaptise ?? false,
-      anneeBapteme: rest.anneeBapteme ?? undefined,
-      activiteReligieuse1: rest.activiteReligieuse1 ?? undefined,
-      activiteReligieuse2: rest.activiteReligieuse2 ?? undefined,
-      ancienneCommunaute: rest.ancienneCommunaute ?? undefined,
-      ancienneteCma: rest.ancienneteCma ?? undefined,
-      numeroCarte: rest.numeroCarte ?? undefined,
-      lieuResidence: rest.lieuResidence ?? undefined,
-      zone: zoneImposee ?? rest.zone ?? undefined,
-      photoUrl: rest.photoUrl ?? undefined,
-      adresseComplete: rest.adresseComplete ?? undefined,
-      niveauEtudes: rest.niveauEtudes ?? undefined,
-      groupeCellule: rest.groupeCellule ?? undefined,
-      responsabilite: rest.responsabilite ?? undefined,
-      dateAdhesion: rest.dateAdhesion ?? undefined,
-      estActif: rest.estActif ?? true,
-      notes: rest.notes ?? undefined,
-    },
+    data: buildFideleCreateData(rest, codeMembre, { zoneImposee }),
   });
   invalidateFideleStatsCache();
   return res.status(201).json(f);
+}
+
+/** Inscription publique sans authentification (formulaire /inscription). */
+export async function createInscription(req: Request, res: Response) {
+  const body = fideleInscriptionSchema.parse(req.body);
+  let zone = body.zone ?? undefined;
+  if (zone) {
+    const official = normalizeCommunauteZone(zone);
+    if (!official) {
+      return res.status(400).json({
+        message: "Communauté invalide. Choisissez GRAND BASSAM, YAOU ou MODESTE.",
+      });
+    }
+    zone = official;
+  }
+  const codeMembre = await nextCodeMembre();
+  const f = await prisma.fidele.create({
+    data: buildFideleCreateData({ ...body, zone: zone ?? null }, codeMembre, {
+      estActif: true,
+    }),
+  });
+  invalidateFideleStatsCache();
+  return res.status(201).json({
+    id: f.id,
+    codeMembre: f.codeMembre,
+    nomPrenoms: f.nomPrenoms,
+    message: "Inscription enregistrée avec succès.",
+  });
 }
 
 export async function update(req: Request, res: Response) {
@@ -588,6 +628,31 @@ export async function uploadPhoto(req: Request, res: Response) {
     if (!allowed) {
       return res.status(403).json({ message: "Accès refusé pour ce fidèle" });
     }
+  }
+  const file = req.file;
+  if (!file) {
+    return res.status(400).json({ message: "Image requise" });
+  }
+  const url = `/uploads/${file.filename}`;
+  const f = await prisma.fidele.update({
+    where: { id },
+    data: { photoUrl: url },
+  });
+  return res.json(f);
+}
+
+/** Photo lors de l’inscription publique (une seule fois, sans photo existante). */
+export async function uploadInscriptionPhoto(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  const existing = await prisma.fidele.findUnique({
+    where: { id },
+    select: { id: true, photoUrl: true },
+  });
+  if (!existing) {
+    return res.status(404).json({ message: "Fidèle introuvable" });
+  }
+  if (existing.photoUrl) {
+    return res.status(400).json({ message: "Une photo est déjà enregistrée pour cette fiche" });
   }
   const file = req.file;
   if (!file) {

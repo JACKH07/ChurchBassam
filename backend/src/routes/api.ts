@@ -22,7 +22,7 @@ import {
 } from "../constants/permissions";
 import { Role } from "@prisma/client";
 import { validateBody } from "../middlewares/validate";
-import { fideleCreateSchema, fideleUpdateSchema } from "../schemas/fidele";
+import { fideleCreateSchema, fideleInscriptionSchema, fideleUpdateSchema } from "../schemas/fidele";
 import { uploadExcel, uploadPhoto } from "../middlewares/upload";
 
 import authRoutes from "./authRoutes";
@@ -73,6 +73,16 @@ r.get(
   authenticate,
   authorize(...ROLES_IMPORT_EXPORT_FIDELES),
   fidele.exportExcel
+);
+r.post(
+  "/fideles/inscription",
+  validateBody(fideleInscriptionSchema),
+  fidele.createInscription
+);
+r.post(
+  "/fideles/inscription/:id/photo",
+  uploadPhoto.single("photo"),
+  fidele.uploadInscriptionPhoto
 );
 r.get(
   "/fideles",
