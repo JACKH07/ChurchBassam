@@ -13,9 +13,10 @@ import {
   fideleListQuerySchema,
   fideleUpdateSchema,
 } from "../schemas/fidele";
-import { mergeFideleWhere, fideleWhereCommunaute } from "../utils/communauteScope";
+import { mergeFideleWhere, fideleWhereCommunaute, zoneInValuesForAuth, fideleWhereOfficialZone } from "../utils/communauteScope";
 import { queryFamillesStats } from "../utils/familleStats";
 import {
+  COMMUNAUTES_ZONES,
   normalizeCommunauteZone,
   type CommunauteZone,
 } from "../constants/communautes";
@@ -165,15 +166,15 @@ export async function stats(req: Request, res: Response) {
 
   const m = (base: Prisma.FideleWhereInput) => mergeFideleWhere(base, req.auth!);
 
-  const zoneScope = fideleWhereCommunaute(req.auth!);
+  const zoneInValues = zoneInValuesForAuth(req.auth!);
   const byGenre =
-    Object.keys(zoneScope).length > 0 && zoneScope.zone
+    zoneInValues && zoneInValues.length > 0
       ? await prisma.$queryRaw<
           { genre: "M" | "F"; count: bigint }[]
         >`
           SELECT genre, COUNT(*) AS count
           FROM Fidele
-          WHERE genre IN ('M', 'F') AND zone = ${zoneScope.zone}
+          WHERE genre IN ('M', 'F') AND zone IN (${Prisma.join(zoneInValues)})
           GROUP BY genre
         `
       : await prisma.$queryRaw<
@@ -210,11 +211,16 @@ export async function stats(req: Request, res: Response) {
       _count: { _all: true },
       where: m({ categorie: "ECOLE_DIMANCHE", classeEcoleDimanche: { not: null } }),
     }),
-    prisma.fidele.groupBy({
-      by: ["zone"],
-      _count: { _all: true },
-      where: m({ zone: { not: null } }),
-    }),
+    zoneInValues
+      ? Promise.resolve([])
+      : Promise.all(
+          COMMUNAUTES_ZONES.map(async (official) => ({
+            zone: official,
+            _count: {
+              _all: await prisma.fidele.count({ where: fideleWhereOfficialZone(official) }),
+            },
+          }))
+        ),
     prisma.fidele.groupBy({
       by: ["statutMatrimonial"],
       _count: { _all: true },
@@ -236,8 +242,8 @@ export async function stats(req: Request, res: Response) {
   ]);
 
   const zonePourFamilles =
-    Object.keys(zoneScope).length > 0 && zoneScope.zone
-      ? normalizeCommunauteZone(String(zoneScope.zone)) ?? undefined
+    zoneInValues && req.auth?.communauteZone
+      ? normalizeCommunauteZone(req.auth.communauteZone) ?? undefined
       : undefined;
   const byFamille = await queryFamillesStats(zonePourFamilles as CommunauteZone | undefined);
 
@@ -267,7 +273,17 @@ export async function stats(req: Request, res: Response) {
       classe: c.classeEcoleDimanche,
       count: c._count._all,
     })),
-    byZone: zones.map((z) => ({ zone: z.zone, count: z._count._all })),
+    byZone:
+      zoneInValues && req.auth?.communauteZone
+        ? [
+            {
+              zone:
+                normalizeCommunauteZone(req.auth.communauteZone) ??
+                req.auth.communauteZone.trim(),
+              count: totalMembres,
+            },
+          ]
+        : zones.map((z) => ({ zone: z.zone, count: z._count._all })),
     byStatutMatrimonial: statutsMat.map((s) => ({
       statut: s.statutMatrimonial,
       count: s._count._all,
@@ -573,47 +589,41 @@ export async function exportExcel(req: Request, res: Response) {
 }
 
 export async function anniversaires(req: Request, res: Response) {
-  const mois = req.query.mois
-    ? Number(req.query.mois)
-    : new Date().getMonth() + 1;
-  const zoneScope = fideleWhereCommunaute(req.auth!);
-  const rows =
-    Object.keys(zoneScope).length > 0 && zoneScope.zone
-      ? await prisma.$queryRaw<
-          {
-            id: number;
-            codeMembre: string;
-            nomPrenoms: string;
-            dateNaissance: Date;
-            photoUrl: string | null;
-            genre: "M" | "F";
-          }[]
-        >`
-          SELECT id, codeMembre, nomPrenoms, dateNaissance, photoUrl, genre
-          FROM Fidele
-          WHERE estActif = true
-            AND dateNaissance IS NOT NULL
-            AND MONTH(dateNaissance) = ${mois}
-            AND zone = ${zoneScope.zone}
-          ORDER BY DAY(dateNaissance) ASC
-        `
-      : await prisma.$queryRaw<
-          {
-            id: number;
-            codeMembre: string;
-            nomPrenoms: string;
-            dateNaissance: Date;
-            photoUrl: string | null;
-            genre: "M" | "F";
-          }[]
-        >`
-          SELECT id, codeMembre, nomPrenoms, dateNaissance, photoUrl, genre
-          FROM Fidele
-          WHERE estActif = true
-            AND dateNaissance IS NOT NULL
-            AND MONTH(dateNaissance) = ${mois}
-          ORDER BY DAY(dateNaissance) ASC
-        `;
+  const moisParam = req.query.mois;
+  const mois =
+    moisParam !== undefined && moisParam !== ""
+      ? Number(moisParam)
+      : null;
+  const moisCourant = new Date().getMonth() + 1;
+  const zoneInValues = zoneInValuesForAuth(req.auth!);
+  const monthFilter =
+    mois !== null && !Number.isNaN(mois)
+      ? Prisma.sql`AND MONTH(dateNaissance) = ${mois}`
+      : Prisma.sql`AND MONTH(dateNaissance) <= ${moisCourant}`;
+
+  const zoneFilter =
+    zoneInValues && zoneInValues.length > 0
+      ? Prisma.sql`AND zone IN (${Prisma.join(zoneInValues)})`
+      : Prisma.empty;
+
+  const rows = await prisma.$queryRaw<
+    {
+      id: number;
+      codeMembre: string;
+      nomPrenoms: string;
+      dateNaissance: Date;
+      photoUrl: string | null;
+      genre: "M" | "F";
+    }[]
+  >`
+    SELECT id, codeMembre, nomPrenoms, dateNaissance, photoUrl, genre
+    FROM Fidele
+    WHERE estActif = true
+      AND dateNaissance IS NOT NULL
+      ${monthFilter}
+      ${zoneFilter}
+    ORDER BY MONTH(dateNaissance) DESC, DAY(dateNaissance) ASC
+  `;
   return res.json(rows);
 }
 

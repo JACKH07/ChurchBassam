@@ -64,4 +64,17 @@ body {
   .login-links {
     @apply mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-2 text-center text-xs text-muted-foreground;
   }
+
+  .login-underline-input {
+    @apply w-full border-0 border-b border-white/50 bg-transparent py-2.5 text-white placeholder:text-white/55;
+    @apply outline-none ring-0 focus:border-white focus:ring-0;
+  }
+
+  .login-portal-links {
+    @apply flex flex-wrap items-center justify-center gap-x-2 gap-y-2 text-center text-xs text-white/75;
+  }
+
+  .login-portal-links a {
+    @apply text-white underline-offset-4 transition hover:text-cma-gold hover:underline;
+  }
 }

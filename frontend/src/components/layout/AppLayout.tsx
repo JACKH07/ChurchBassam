@@ -14,6 +14,7 @@ import {
   Bell,
 } from "lucide-react";
 import { useAuth } from "@/store/auth";
+import { LOGIN_PATH } from "@/lib/authRedirect";
 import {
   roleCan,
   ROLES_ACTIVITES_LECTURE,
@@ -142,19 +143,8 @@ export function AppLayout() {
                 ) : null}
                 <DropdownMenuItem
                   onClick={() => {
-                    const r = user?.role;
-                    const after =
-                      r === "SUPER_ADMIN"
-                        ? "/super-admin/login"
-                        : r === "PASTEUR"
-                          ? "/pasteur/login"
-                          : r === "SECRETAIRE"
-                            ? "/secretaire/login"
-                            : r === "TRESORIER"
-                              ? "/tresorier/login"
-                              : "/staff/login";
                     logout();
-                    navigate(after, { replace: true });
+                    navigate(LOGIN_PATH, { replace: true });
                   }}
                 >
                   Déconnexion

@@ -26,6 +26,13 @@ const ALIASES: Record<string, CommunauteZone> = {
   modeste: "MODESTE",
 };
 
+/** Variantes d’écriture fréquentes en base / Excel (hors clés ALIASES). */
+const EXTRA_ZONE_LABELS: Record<CommunauteZone, string[]> = {
+  "GRAND BASSAM": ["Grand-Bassam", "Grand Bassam", "GRAND-BASSAM", "CMA Grand-Bassam"],
+  YAOU: ["Yaou"],
+  MODESTE: ["Modeste"],
+};
+
 /** Ramène une saisie Excel / ancienne base vers le libellé officiel. */
 export function normalizeCommunauteZone(
   raw: string | null | undefined
@@ -59,7 +66,13 @@ export function zoneValuesForOfficial(official: CommunauteZone): string[] {
     if (target === official) {
       out.add(alias);
       out.add(alias.toUpperCase());
+      out.add(
+        alias.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/-/g, "-")
+      );
     }
+  }
+  for (const label of EXTRA_ZONE_LABELS[official]) {
+    out.add(label);
   }
   return [...out];
 }

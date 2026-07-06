@@ -8,6 +8,9 @@ export default {
         cma: {
           navy: "#1B3A6B",
           gold: "#D4A017",
+          green: "#00A651",
+          teal: "#007398",
+          sky: "#5BC0DE",
         },
         border: "hsl(var(--border))",
         background: "hsl(var(--background))",

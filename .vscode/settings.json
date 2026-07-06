@@ -1,6 +1,4 @@
 {
-  "docker.enableDockerComposeLanguageService": false,
-  "containers.enableComposeLanguageService": false,
-  "typescript.tsdk": "frontend/node_modules/typescript/lib",
-  "typescript.enablePromptUseWorkspaceTsdk": true
+  "css.lint.unknownAtRules": "ignore",
+  "scss.lint.unknownAtRules": "ignore"
 }

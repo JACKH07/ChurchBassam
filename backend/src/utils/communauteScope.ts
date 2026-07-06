@@ -1,4 +1,9 @@
 import { Prisma, Role } from "@prisma/client";
+import {
+  normalizeCommunauteZone,
+  zoneValuesForOfficial,
+  type CommunauteZone,
+} from "../constants/communautes";
 
 /** Profil minimal pour appliquer le périmètre communauté (secrétaire de zone). */
 export type CommunauteAuth = {
@@ -6,14 +11,30 @@ export type CommunauteAuth = {
   communauteZone?: string | null;
 };
 
-export function fideleWhereCommunaute(auth: CommunauteAuth): Prisma.FideleWhereInput {
+/** Filtre Prisma pour une communauté officielle (toutes variantes de libellé). */
+export function fideleWhereOfficialZone(
+  official: CommunauteZone
+): Prisma.FideleWhereInput {
+  return { zone: { in: zoneValuesForOfficial(official) } };
+}
+
+/** Valeurs `zone` à utiliser dans une clause SQL `IN (...)` pour un compte secrétaire. */
+export function zoneInValuesForAuth(auth: CommunauteAuth): string[] | null {
   if (
     auth.role === Role.SECRETAIRE &&
     auth.communauteZone &&
     auth.communauteZone.trim().length > 0
   ) {
-    return { zone: auth.communauteZone.trim() };
+    const official = normalizeCommunauteZone(auth.communauteZone);
+    if (official) return zoneValuesForOfficial(official);
+    return [auth.communauteZone.trim()];
   }
+  return null;
+}
+
+export function fideleWhereCommunaute(auth: CommunauteAuth): Prisma.FideleWhereInput {
+  const values = zoneInValuesForAuth(auth);
+  if (values) return { zone: { in: values } };
   return {};
 }
 

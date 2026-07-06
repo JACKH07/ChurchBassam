@@ -18,8 +18,9 @@ import type { UserMePayload, UserWithCommunauteFields } from "../types/userWithC
 
 export async function login(req: Request, res: Response) {
   const { email, password } = req.body as { email: string; password: string };
+  const normalizedEmail = email.trim().toLowerCase();
   const user = (await prisma.user.findUnique({
-    where: { email },
+    where: { email: normalizedEmail },
   })) as UserWithCommunauteFields | null;
   if (!user || !user.isActive) {
     return res.status(401).json({ message: "Identifiants invalides" });

@@ -9,6 +9,7 @@ import {
 import { useAuth } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDateFR, formatFCFA } from "@/lib/utils";
 import {
   LineChart,
@@ -36,6 +37,38 @@ function cleanLabel(value: string | null | undefined) {
 
 function shortLabel(value: string, max = 18) {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+type AnniversaireRow = { id: number; nomPrenoms: string; dateNaissance: string };
+
+function monthLabelFr(month: number) {
+  return new Date(2000, month - 1, 1).toLocaleDateString("fr-FR", { month: "long" });
+}
+
+function monthTabLabel(month: number) {
+  const label = new Date(2000, month - 1, 1).toLocaleDateString("fr-FR", { month: "short" });
+  return label.charAt(0).toUpperCase() + label.slice(1).replace(/\.$/, "");
+}
+
+function anniversaireJour(dateNaissance: string): number {
+  return new Date(dateNaissance).getDate();
+}
+
+function sortAnniversairesByDay(items: AnniversaireRow[]) {
+  return [...items].sort(
+    (a, b) => anniversaireJour(a.dateNaissance) - anniversaireJour(b.dateNaissance)
+  );
+}
+
+function groupAnniversairesByMonth(items: AnniversaireRow[]) {
+  const groups = new Map<number, AnniversaireRow[]>();
+  for (const item of items) {
+    const month = new Date(item.dateNaissance).getMonth() + 1;
+    const list = groups.get(month) ?? [];
+    list.push(item);
+    groups.set(month, list);
+  }
+  return [...groups.entries()].sort(([a], [b]) => b - a);
 }
 
 type SummaryPayload = {
@@ -107,9 +140,7 @@ export function DashboardPage() {
   const [series, setSeries] = useState<{ mois: string; presents: number; cultes: number }[]>([]);
   const [, setPresenceMois] = useState<PresenceStatsPayload | null>(null);
   const [, setBilan] = useState<BilanPayload | null>(null);
-  const [anniversaires, setAnniversaires] = useState<
-    { id: number; nomPrenoms: string; dateNaissance: string }[]
-  >([]);
+  const [anniversaires, setAnniversaires] = useState<AnniversaireRow[]>([]);
   const [annonces, setAnnonces] = useState<
     { id: number; titre: string; contenu: string; createdAt: string }[]
   >([]);
@@ -302,24 +333,19 @@ export function DashboardPage() {
   const totalOrphelins = (statsSafe.totalOrphelins as number | undefined) ?? 0;
   const prochainsEvenements = summary.prochainsEvenements ?? [];
   const statsChartKey = `${refreshKey}-${(statsSafe.totalMembres as number | undefined) ?? 0}`;
+  const moisCourant = new Date().getMonth() + 1;
+  const anniversairesParMois = groupAnniversairesByMonth(anniversaires);
+  const anniversairesOnglets = [...anniversairesParMois].sort(([a], [b]) => a - b);
+  const ongletAnniversairesDefaut = anniversairesOnglets.some(([m]) => m === moisCourant)
+    ? String(moisCourant)
+    : anniversairesOnglets.length > 0
+      ? String(anniversairesOnglets[anniversairesOnglets.length - 1][0])
+      : String(moisCourant);
 
   return (
     <div className="space-y-8">
       <div>
         <h2 className="text-2xl font-bold text-cma-navy">Tableau de bord</h2>
-        <p className="text-sm text-muted-foreground">
-          {scopeZone
-            ? `Vue d’ensemble pour la communauté « ${scopeZone} » — indicateurs et graphiques alignés sur vos membres.`
-            : voirParCommunaute
-              ? "Vue d’ensemble de l’église — indicateurs globaux et détail par communauté (Grand-Bassam, Yaou, Modeste)."
-              : estTresorier
-                ? "Vue d’ensemble — finances, cultes et indicateurs clés"
-                : peutVoirFinancesEglise
-                  ? "Vue d’ensemble — membres, présences, finances et événements"
-                  : peutVoirPresences
-                    ? "Vue d’ensemble — membres, présences et événements"
-                    : "Vue d’ensemble — indicateurs clés"}
-        </p>
       </div>
 
       {loadWarnings.length > 0 ? (
@@ -691,23 +717,59 @@ export function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle>Anniversaires du mois</CardTitle>
+            <CardTitle>Anniversaires de l&apos;année</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            {anniversaires.length === 0 ? (
-              <p className="text-muted-foreground">Aucun anniversaire ce mois-ci.</p>
+          <CardContent className="text-sm">
+            {anniversairesOnglets.length === 0 ? (
+              <p className="text-muted-foreground">
+                Aucun anniversaire depuis le début de l&apos;année.
+              </p>
             ) : (
-              anniversaires.slice(0, 12).map((a) => (
-                <div
-                  key={a.id}
-                  className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-                >
-                  <span className="font-medium">{a.nomPrenoms}</span>
-                  <span className="rounded-full bg-cma-gold/20 px-2 py-0.5 text-xs text-cma-navy">
-                    {formatDateFR(a.dateNaissance).slice(0, 5)}
-                  </span>
-                </div>
-              ))
+              <Tabs defaultValue={ongletAnniversairesDefaut} className="w-full">
+                <TabsList className="mb-3 h-auto w-full justify-start gap-0.5 p-1">
+                  {anniversairesOnglets.map(([month, items]) => (
+                    <TabsTrigger key={month} value={String(month)} className="gap-1">
+                      <span>{monthTabLabel(month)}</span>
+                      <span className="rounded-full bg-cma-navy/10 px-1.5 py-0.5 text-[10px] font-semibold text-cma-navy">
+                        {items.length}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                {anniversairesOnglets.map(([month, items]) => {
+                  const isPastMonth = month < moisCourant;
+                  return (
+                    <TabsContent key={month} value={String(month)} className="space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        {monthLabelFr(month)}
+                        {isPastMonth ? " · mois passé" : month === moisCourant ? " · mois en cours" : ""}
+                      </p>
+                      {sortAnniversairesByDay(items).map((a) => {
+                        const jour = anniversaireJour(a.dateNaissance);
+                        return (
+                          <div
+                            key={a.id}
+                            className="flex items-center gap-3 rounded-md border border-border px-3 py-2"
+                          >
+                            <span
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cma-gold/25 text-sm font-bold text-cma-navy"
+                              aria-hidden
+                            >
+                              {jour}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium leading-snug text-cma-navy">{a.nomPrenoms}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {jour} {monthLabelFr(month)}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </TabsContent>
+                  );
+                })}
+              </Tabs>
             )}
           </CardContent>
         </Card>

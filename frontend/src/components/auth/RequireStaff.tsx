@@ -1,4 +1,5 @@
 import { Navigate, Outlet } from "react-router-dom";
+import { LOGIN_PATH } from "@/lib/authRedirect";
 import { useAuth } from "@/store/auth";
 
 export function RequireStaff() {
@@ -11,7 +12,7 @@ export function RequireStaff() {
     );
   }
   if (!user) {
-    return <Navigate to="/staff/login" replace />;
+    return <Navigate to={LOGIN_PATH} replace />;
   }
   if (user.role === "MEMBRE") {
     return <Navigate to="/membre" replace />;

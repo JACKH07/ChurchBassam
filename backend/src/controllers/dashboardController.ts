@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma";
 import { StatutActivite, StatutPaiement } from "@prisma/client";
-import { fideleWhereCommunaute, mergeFideleWhere } from "../utils/communauteScope";
+import { fideleWhereCommunaute, fideleWhereOfficialZone, mergeFideleWhere } from "../utils/communauteScope";
 import { ROLES_FINANCES, ROLES_DASHBOARD_PAR_COMMUNAUTE } from "../constants/permissions";
 import {
   COMMUNAUTES_ZONES,
@@ -10,13 +10,8 @@ import {
 } from "../constants/communautes";
 import { queryFamillesStats } from "../utils/familleStats";
 
-function fideleWhereZone(official: CommunauteZone) {
-  const values = zoneValuesForOfficial(official);
-  return { zone: { in: values } };
-}
-
 async function kpiPourZone(official: CommunauteZone, startMois: Date, endMois: Date, mois: number, annee: number) {
-  const zWhere = fideleWhereZone(official);
+  const zWhere = fideleWhereOfficialZone(official);
 
   const [totalMembres, membresActifs, adultes, enfants, orphelins] = await Promise.all([
     prisma.fidele.count({ where: zWhere }),
