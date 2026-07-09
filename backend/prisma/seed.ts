@@ -329,8 +329,8 @@ async function seedDemoFideles(count: number) {
 
 async function main() {
   const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "***SECRET-RETIRE***", 10);
-  const pasteurEmail = process.env.PASTEUR_EMAIL || "pasteur@churchbassam.cma";
-  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "superadmin@churchbassam.cma";
+  const pasteurEmail = process.env.PASTEUR_EMAIL || "pasteur@churchbassam.com";
+  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "superadmin@churchbassam.com";
 
   await prisma.user.upsert({
     where: { email: pasteurEmail },

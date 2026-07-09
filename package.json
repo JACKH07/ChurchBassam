@@ -1,0 +1,21 @@
+{
+  "name": "churchbassam",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ChurchBassam CMA Grand-Bassam — configuration centralisée",
+  "scripts": {
+    "config": "node scripts/apply-config.mjs development",
+    "config:dev": "node scripts/apply-config.mjs development",
+    "config:preprod": "node scripts/apply-config.mjs preproduction",
+    "config:prod": "node scripts/apply-config.mjs production",
+    "qr": "node scripts/generate-qr.mjs all",
+    "qr:preprod": "node scripts/generate-qr.mjs preproduction",
+    "qr:prod": "node scripts/generate-qr.mjs production",
+    "setup:dev": "npm run config:dev",
+    "setup:preprod": "npm run config:preprod && npm run qr:preprod",
+    "setup:prod": "npm run config:prod && npm run qr:prod"
+  },
+  "devDependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

@@ -57,7 +57,7 @@ export function LoginPage() {
         password={password}
         onEmailChange={setEmail}
         onPasswordChange={setPassword}
-        emailPlaceholder="superadmin@churchbassam.cma"
+        emailPlaceholder="superadmin@churchbassam.com"
         submitting={submitting}
         error={error}
         onSubmit={handleSubmit}
@@ -66,8 +66,8 @@ export function LoginPage() {
       {import.meta.env.DEV ? (
         <p className="mt-6 rounded-md border border-white/20 bg-white/10 px-3 py-2 text-center text-xs text-white/80">
           Développement — comptes par défaut :{" "}
-          <span className="text-white">superadmin@churchbassam.cma</span>,{" "}
-          <span className="text-white">pasteur@churchbassam.cma</span> — mot de passe{" "}
+          <span className="text-white">superadmin@churchbassam.com</span>,{" "}
+          <span className="text-white">pasteur@churchbassam.com</span> — mot de passe{" "}
           <span className="text-white">***SECRET-RETIRE***</span>
         </p>
       ) : null}

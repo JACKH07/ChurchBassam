@@ -7,8 +7,8 @@ loadEnv({ path: path.resolve(__dirname, "..", ".env") });
 
 const prisma = new PrismaClient();
 
-const pasteurEmail = process.env.PASTEUR_EMAIL || "pasteur@churchbassam.cma";
-const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "superadmin@churchbassam.cma";
+const pasteurEmail = process.env.PASTEUR_EMAIL || "pasteur@churchbassam.com";
+const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "superadmin@churchbassam.com";
 
 async function upsertUser(email: string, role: "PASTEUR" | "SUPER_ADMIN", hash: string) {
   await prisma.user.upsert({
