@@ -9,6 +9,7 @@
     "config:preprod": "node scripts/apply-config.mjs preproduction",
     "config:prod": "node scripts/apply-config.mjs production",
     "qr": "node scripts/generate-qr.mjs all",
+    "qr:test": "node scripts/generate-qr.mjs test",
     "qr:preprod": "node scripts/generate-qr.mjs preproduction",
     "qr:prod": "node scripts/generate-qr.mjs production",
     "setup:dev": "npm run config:dev",

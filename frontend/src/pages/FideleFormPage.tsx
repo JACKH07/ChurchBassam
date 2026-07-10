@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { INSCRIPTION_PATH } from "@/lib/appConfig";
 
 export function FideleFormPage() {
   const { id } = useParams();
@@ -22,7 +23,8 @@ export function FideleFormPage() {
   const isEditMode = Boolean(
     id && /^\d+$/.test(id) && location.pathname.endsWith("/edit")
   );
-  const isPublicInscription = location.pathname === "/inscription";
+  const isPublicInscription =
+    location.pathname === INSCRIPTION_PATH || location.pathname === "/inscription";
   const initialCategorie = searchParams.get("categorie");
   const departementIdFromUrl = Number(searchParams.get("departementId") || "") || null;
   const departementIdAuto =

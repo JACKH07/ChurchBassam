@@ -20,6 +20,7 @@ import { RapportsPage } from "@/pages/RapportsPage";
 import { ParametresPage } from "@/pages/ParametresPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { LOGIN_PATH } from "@/lib/authRedirect";
+import { INSCRIPTION_PATH } from "@/lib/appConfig";
 
 export default function App() {
   return (
@@ -33,7 +34,9 @@ export default function App() {
           <Route path="/admin/login" element={<Navigate to={LOGIN_PATH} replace />} />
           <Route path="/secretaire/login" element={<Navigate to={LOGIN_PATH} replace />} />
           <Route path="/tresorier/login" element={<Navigate to={LOGIN_PATH} replace />} />
-          <Route path="/inscription" element={<FideleFormPage />} />
+          <Route path={INSCRIPTION_PATH} element={<FideleFormPage />} />
+          {/* Ancien lien court → URL unique du QR */}
+          <Route path="/inscription" element={<Navigate to={INSCRIPTION_PATH} replace />} />
           <Route element={<RequireAuth />}>
             <Route path="/membre" element={<MembrePage />} />
           </Route>

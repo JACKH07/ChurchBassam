@@ -59,8 +59,8 @@ services:
       args:
         VITE_API_BASE_URL: /api
         VITE_APP_URL: ${FRONTEND_URL:-https://churchbassam.com}
-        VITE_INSCRIPTION_URL: ${INSCRIPTION_URL:-https://churchbassam.com/inscription}
-        VITE_INSCRIPTION_PATH: /inscription
+        VITE_INSCRIPTION_URL: ${INSCRIPTION_URL:-https://churchbassam.com/rejoindre/cma-grand-bassam}
+        VITE_INSCRIPTION_PATH: ${INSCRIPTION_PATH:-/rejoindre/cma-grand-bassam}
     ports:
       - "8080:80"
     depends_on:

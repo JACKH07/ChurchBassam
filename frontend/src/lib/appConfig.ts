@@ -3,7 +3,8 @@ export const APP_URL =
   (import.meta.env.VITE_APP_URL as string | undefined)?.replace(/\/$/, "") || "";
 
 export const INSCRIPTION_PATH =
-  (import.meta.env.VITE_INSCRIPTION_PATH as string | undefined) || "/inscription";
+  (import.meta.env.VITE_INSCRIPTION_PATH as string | undefined) ||
+  "/rejoindre/cma-grand-bassam";
 
 export const INSCRIPTION_URL =
   (import.meta.env.VITE_INSCRIPTION_URL as string | undefined) ||

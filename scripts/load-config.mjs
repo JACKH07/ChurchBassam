@@ -116,7 +116,7 @@ export function loadConfig(envName) {
     vars.VITE_INSCRIPTION_URL = vars.INSCRIPTION_URL;
   }
   if (!vars.VITE_INSCRIPTION_PATH) {
-    vars.VITE_INSCRIPTION_PATH = vars.INSCRIPTION_PATH || "/inscription";
+    vars.VITE_INSCRIPTION_PATH = vars.INSCRIPTION_PATH || "/rejoindre/cma-grand-bassam";
   }
   if (!vars.VITE_APP_URL) {
     vars.VITE_APP_URL = vars.FRONTEND_URL;
