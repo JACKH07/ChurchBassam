@@ -53,6 +53,14 @@ export const ROLES_FIDELES: Role[] = [
   "RESPONSABLE",
 ];
 
+/** Création / édition de fiches (responsable = son département uniquement). */
+export const ROLES_EDIT_FIDELES: Role[] = [
+  "SUPER_ADMIN",
+  "PASTEUR",
+  "SECRETAIRE",
+  "RESPONSABLE",
+];
+
 /** Liste fidèles (lecture) pour cotisations / dons — sans menu Fidèles pour le trésorier. */
 export const ROLES_FIDELES_LECTURE: Role[] = [...ROLES_FIDELES, "TRESORIER"];
 

@@ -14,6 +14,12 @@ import {
   fideleUpdateSchema,
 } from "../schemas/fidele";
 import { mergeFideleWhere, fideleWhereCommunaute, zoneInValuesForAuth, fideleWhereOfficialZone } from "../utils/communauteScope";
+import {
+  assertResponsableOwnsDepartement,
+  departementIdsForResponsable,
+  fideleInResponsableScope,
+  mergeFideleWhereWithDepartement,
+} from "../utils/departementScope";
 import { queryFamillesStats } from "../utils/familleStats";
 import {
   COMMUNAUTES_ZONES,
@@ -120,7 +126,8 @@ export async function list(req: Request, res: Response) {
     base.departements = { some: { departementId: q.departementId } };
   }
 
-  const where = mergeFideleWhere(base, req.auth!);
+  const whereCommunaute = mergeFideleWhere(base, req.auth!);
+  const where = await mergeFideleWhereWithDepartement(whereCommunaute, req.auth!);
 
   const [total, items] = await Promise.all([
     prisma.fidele.count({ where }),
@@ -141,6 +148,7 @@ export async function list(req: Request, res: Response) {
         zone: true,
         contact: true,
         activiteReligieuse1: true,
+        famille: true,
         estActif: true,
         estBaptise: true,
         photoUrl: true,
@@ -387,13 +395,12 @@ export async function getById(req: Request, res: Response) {
     },
   });
   if (!f) return res.status(404).json({ message: "Fidèle introuvable" });
-  const scope = fideleWhereCommunaute(req.auth!);
-  if (
-    Object.keys(scope).length > 0 &&
-    typeof scope.zone === "string" &&
-    (f.zone ?? "").trim() !== scope.zone
-  ) {
+  const zoneValues = zoneInValuesForAuth(req.auth!);
+  if (zoneValues && !zoneValues.includes((f.zone ?? "").trim())) {
     return res.status(403).json({ message: "Accès refusé pour ce fidèle" });
+  }
+  if (!(await fideleInResponsableScope(req.auth!, id))) {
+    return res.status(403).json({ message: "Ce fidèle n’appartient pas à votre département" });
   }
   return res.json(f);
 }
@@ -401,13 +408,47 @@ export async function getById(req: Request, res: Response) {
 export async function create(req: Request, res: Response) {
   const body = fideleCreateSchema.parse(req.body);
   const codeMembre = body.codeMembre || (await nextCodeMembre());
-  const { codeMembre: _c, ...rest } = body;
+  const { codeMembre: _c, departementId: bodyDeptId, ...rest } = body;
   const scope = fideleWhereCommunaute(req.auth!);
   const zoneImposee =
-    Object.keys(scope).length > 0 && typeof scope.zone === "string" ? scope.zone : undefined;
+    Object.keys(scope).length > 0 && typeof scope.zone === "string"
+      ? scope.zone
+      : zoneInValuesForAuth(req.auth!)?.[0];
+
+  let departementId = bodyDeptId;
+  if (req.auth!.role === Role.RESPONSABLE) {
+    const ids = await departementIdsForResponsable(req.auth!.userId);
+    if (ids.length === 0) {
+      return res.status(403).json({
+        message:
+          "Aucun département ne vous est confié. Demandez au super admin de vous nommer responsable.",
+      });
+    }
+    if (departementId != null && !ids.includes(departementId)) {
+      return res.status(403).json({ message: "Département hors de votre périmètre" });
+    }
+    departementId = departementId ?? ids[0];
+  } else if (departementId != null) {
+    const ok = await assertResponsableOwnsDepartement(req.auth!, departementId);
+    if (!ok) {
+      return res.status(403).json({ message: "Département hors de votre périmètre" });
+    }
+  }
+
   const f = await prisma.fidele.create({
     data: buildFideleCreateData(rest, codeMembre, { zoneImposee }),
   });
+
+  if (departementId) {
+    await prisma.fideleOnDepartement.upsert({
+      where: {
+        fideleId_departementId: { fideleId: f.id, departementId },
+      },
+      create: { fideleId: f.id, departementId, role: "Membre" },
+      update: {},
+    });
+  }
+
   invalidateFideleStatsCache();
   return res.status(201).json(f);
 }
@@ -443,31 +484,39 @@ export async function createInscription(req: Request, res: Response) {
 export async function update(req: Request, res: Response) {
   const id = Number(req.params.id);
   const body = fideleUpdateSchema.parse(req.body);
-  const scope = fideleWhereCommunaute(req.auth!);
-  if (Object.keys(scope).length > 0 && typeof scope.zone === "string") {
+  const zoneValues = zoneInValuesForAuth(req.auth!);
+  if (zoneValues) {
     const allowed = await prisma.fidele.findFirst({
-      where: { id, zone: scope.zone },
+      where: { id, zone: { in: zoneValues } },
       select: { id: true },
     });
     if (!allowed) {
       return res.status(403).json({ message: "Accès refusé pour ce fidèle" });
     }
-    if (body.zone !== undefined && body.zone !== scope.zone) {
+    if (body.zone !== undefined && !zoneValues.includes(String(body.zone))) {
       return res
         .status(400)
         .json({ message: "La zone doit rester celle de votre communauté" });
     }
   }
+  if (!(await fideleInResponsableScope(req.auth!, id))) {
+    return res.status(403).json({ message: "Ce fidèle n’appartient pas à votre département" });
+  }
+  // Ne pas propager departementId sur update fiche
+  const { departementId: _d, ...restBody } = body as typeof body & {
+    departementId?: number;
+  };
+  void _d;
   try {
     const data: Prisma.FideleUpdateInput = {};
-    if (body.nomPrenoms !== undefined) data.nomPrenoms = body.nomPrenoms;
-    if (body.categorie !== undefined) data.categorie = body.categorie;
-    if (body.genre !== undefined) data.genre = body.genre;
-    if (body.contact !== undefined) data.contact = body.contact;
-    if (body.email !== undefined) data.email = body.email;
-    if (body.dateNaissance !== undefined) data.dateNaissance = body.dateNaissance;
-    if (body.statutFamilialEnfant !== undefined)
-      data.statutFamilialEnfant = body.statutFamilialEnfant;
+    if (restBody.nomPrenoms !== undefined) data.nomPrenoms = restBody.nomPrenoms;
+    if (restBody.categorie !== undefined) data.categorie = restBody.categorie;
+    if (restBody.genre !== undefined) data.genre = restBody.genre;
+    if (restBody.contact !== undefined) data.contact = restBody.contact;
+    if (restBody.email !== undefined) data.email = restBody.email;
+    if (restBody.dateNaissance !== undefined) data.dateNaissance = restBody.dateNaissance;
+    if (restBody.statutFamilialEnfant !== undefined)
+      data.statutFamilialEnfant = restBody.statutFamilialEnfant;
     if (body.orphelinDetail !== undefined) data.orphelinDetail = body.orphelinDetail;
     if (body.classeEcoleDimanche !== undefined)
       data.classeEcoleDimanche = body.classeEcoleDimanche;

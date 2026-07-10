@@ -6,11 +6,19 @@ export default {
     extend: {
       colors: {
         cma: {
-          navy: "#1B3A6B",
+          navy: "#22427C",
           gold: "#D4A017",
           green: "#00A651",
           teal: "#007398",
           sky: "#5BC0DE",
+        },
+        dash: {
+          bg: "#F5F6FA",
+          violet: "#5B4FE9",
+          orange: "#F0806A",
+          teal: "#2EC4B6",
+          ink: "#1A1D26",
+          muted: "#8B90A0",
         },
         border: "hsl(var(--border))",
         background: "hsl(var(--background))",

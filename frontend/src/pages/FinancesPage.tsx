@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { formatDateFR, formatFCFA } from "@/lib/utils";
 import { type CulteListRow } from "@/lib/cultes";
+import { TreasurerDashboard } from "@/pages/dashboard/TreasurerDashboard";
 import {
   LineChart,
   Line,
@@ -205,21 +206,26 @@ export function FinancesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-cma-navy">Finances</h2>
-        <p className="text-sm text-muted-foreground">
+        <h2 className="text-2xl font-bold text-dash-ink sm:text-3xl">Finances</h2>
+        <p className="text-sm text-dash-muted">
           Offrandes, cotisations, dons et dépenses de l&apos;église
           {canManage ? " — vous pouvez saisir et consulter toutes les opérations." : ""}
         </p>
       </div>
 
-      <Tabs defaultValue="offrandes">
-        <TabsList>
+      <Tabs defaultValue="vue">
+        <TabsList className="flex h-auto flex-wrap gap-1">
+          <TabsTrigger value="vue">Vue d&apos;ensemble</TabsTrigger>
           <TabsTrigger value="offrandes">Offrandes</TabsTrigger>
           <TabsTrigger value="cotisations">Cotisations</TabsTrigger>
           <TabsTrigger value="dons">Dons</TabsTrigger>
           <TabsTrigger value="depenses">Dépenses</TabsTrigger>
           <TabsTrigger value="bilan">Bilan</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="vue" className="mt-4">
+          <TreasurerDashboard embedded />
+        </TabsContent>
 
         <TabsContent value="offrandes" className="space-y-4">
           {canManage ? (
@@ -287,7 +293,7 @@ export function FinancesPage() {
                 <XAxis dataKey="n" />
                 <YAxis />
                 <Tooltip formatter={(v: number) => formatFCFA(v)} />
-                <Line type="monotone" dataKey="total" stroke="#1B3A6B" name="Offrandes" />
+                <Line type="monotone" dataKey="total" stroke="#5B4FE9" name="Offrandes" />
               </LineChart>
             </ResponsiveContainer>
           </div>

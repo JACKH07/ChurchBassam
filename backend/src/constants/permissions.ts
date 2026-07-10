@@ -22,6 +22,14 @@ export const ROLES_EDIT_FIDELES: Role[] = [
   Role.SUPER_ADMIN,
   Role.PASTEUR,
   Role.SECRETAIRE,
+  Role.RESPONSABLE,
+];
+
+/** Suppression de fiches fidèles (pas le responsable de département). */
+export const ROLES_DELETE_FIDELES: Role[] = [
+  Role.SUPER_ADMIN,
+  Role.PASTEUR,
+  Role.SECRETAIRE,
 ];
 
 export const ROLES_IMPORT_EXPORT_FIDELES: Role[] = [

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export type MobileNavItem = {
   to: string;
@@ -55,14 +56,8 @@ export function MobileMenuButton({ items }: { items: MobileNavItem[] }) {
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="p-0">
-        <div className="flex items-center gap-2 p-5 pr-12">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cma-gold/90 text-sm font-bold text-cma-navy">
-            CMA
-          </div>
-          <div className="min-w-0">
-            <p className="font-semibold leading-tight">ChurchBassam</p>
-            <p className="text-xs text-white/70">Grand-Bassam</p>
-          </div>
+        <div className="flex items-center gap-2 p-5 pr-12" style={{ backgroundColor: "#22427C" }}>
+          <BrandLogo size="sm" padded={false} className="rounded-none" />
         </div>
         <Separator className="bg-white/20" />
         <NavLinks items={items} onNavigate={() => setOpen(false)} />

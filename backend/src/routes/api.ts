@@ -7,6 +7,7 @@ import {
   ROLES_DASHBOARD,
   ROLES_DASHBOARD_PAR_COMMUNAUTE,
   ROLES_EDIT_FIDELES,
+  ROLES_DELETE_FIDELES,
   ROLES_FINANCES,
   ROLES_IMPORT_EXPORT_FIDELES,
   ROLES_PARAMETRES,
@@ -113,7 +114,7 @@ r.put(
 r.delete(
   "/fideles/:id",
   authenticate,
-  authorize(...ROLES_EDIT_FIDELES),
+  authorize(...ROLES_DELETE_FIDELES),
   fidele.remove
 );
 r.post(
@@ -132,6 +133,12 @@ r.post(
 );
 
 r.get("/departements", authenticate, authorize(...ROLES_VIEW_FIDELES), dept.list);
+r.get(
+  "/departements/:id",
+  authenticate,
+  authorize(...ROLES_VIEW_FIDELES),
+  dept.getById
+);
 r.post(
   "/departements",
   authenticate,
@@ -149,6 +156,12 @@ r.get(
   authenticate,
   authorize(...ROLES_VIEW_FIDELES),
   dept.membres
+);
+r.get(
+  "/departements/:id/candidats",
+  authenticate,
+  authorize(Role.SUPER_ADMIN, Role.PASTEUR, Role.SECRETAIRE, Role.RESPONSABLE),
+  dept.searchCandidats
 );
 r.post(
   "/departements/:id/membres",
@@ -367,6 +380,12 @@ r.get(
   authenticate,
   authorize(...ROLES_RAPPORTS),
   rapport.pdf
+);
+r.get(
+  "/rapports/:id/pptx",
+  authenticate,
+  authorize(...ROLES_RAPPORTS),
+  rapport.pptx
 );
 
 r.get(

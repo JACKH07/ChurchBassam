@@ -9,12 +9,20 @@ import {
 import api from "@/api/client";
 import { type Role } from "@/api/client";
 
+export type AuthDepartement = {
+  id: number;
+  nom: string;
+  type: string;
+};
+
 export type AuthUser = {
   id: number;
   email: string;
   role: Role;
   communauteZone?: string | null;
   parentUserId?: number | null;
+  fidele?: { id: number; nomPrenoms: string; codeMembre: string } | null;
+  departementsResponsable?: AuthDepartement[];
 };
 
 type AuthState = {
@@ -46,7 +54,21 @@ type MeResponse = {
   isActive: boolean;
   communauteZone?: string | null;
   parentUserId?: number | null;
+  fidele?: { id: number; nomPrenoms: string; codeMembre: string } | null;
+  departementsResponsable?: AuthDepartement[];
 };
+
+function mapMe(data: MeResponse): AuthUser {
+  return {
+    id: data.id,
+    email: data.email,
+    role: data.role,
+    communauteZone: data.communauteZone ?? null,
+    parentUserId: data.parentUserId ?? null,
+    fidele: data.fidele ?? null,
+    departementsResponsable: data.departementsResponsable ?? [],
+  };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -64,13 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
         return;
       }
-      setUser({
-        id: data.id,
-        email: data.email,
-        role: data.role,
-        communauteZone: data.communauteZone ?? null,
-        parentUserId: data.parentUserId ?? null,
-      });
+      setUser(mapMe(data));
       setToken(localStorage.getItem("token"));
     } catch {
       localStorage.removeItem("token");
@@ -92,13 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     localStorage.setItem("token", data.token);
     setToken(data.token);
-    const u: AuthUser = {
-      id: data.user.id,
-      email: data.user.email,
-      role: data.user.role,
-      communauteZone: data.user.communauteZone ?? null,
-      parentUserId: data.user.parentUserId ?? null,
-    };
+    const { data: me } = await api.get<MeResponse>("/auth/me");
+    const u = mapMe(me);
     setUser(u);
     return u;
   }, []);

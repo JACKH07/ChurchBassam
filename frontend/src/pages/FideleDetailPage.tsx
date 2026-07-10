@@ -74,7 +74,7 @@ export function FideleDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const canEdit = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE"]);
+  const canEdit = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE", "RESPONSABLE"]);
   const [f, setF] = useState<FideleDetail | null>(null);
 
   useEffect(() => {

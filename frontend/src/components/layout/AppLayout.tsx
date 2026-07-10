@@ -39,6 +39,7 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { CommunauteBanner } from "@/components/layout/CommunauteBanner";
 import { MobileBottomNav, MobileMenuButton } from "@/components/layout/MobileNav";
+import { BrandLogo } from "@/components/BrandLogo";
 
 type NavItem = { to: string; label: string; icon: ElementType; roles: Role[] };
 
@@ -90,14 +91,8 @@ export function AppLayout() {
   return (
     <div className="flex min-h-[100dvh] min-w-0 bg-muted/40">
       <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-cma-navy text-white md:flex">
-        <div className="flex items-center gap-2 p-6">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cma-gold/90 text-sm font-bold text-cma-navy">
-            CMA
-          </div>
-          <div className="min-w-0">
-            <p className="font-semibold leading-tight">ChurchBassam</p>
-            <p className="text-xs text-white/70">Grand-Bassam</p>
-          </div>
+        <div className="flex items-center gap-3 p-4" style={{ backgroundColor: "#22427C" }}>
+          <BrandLogo size="sm" padded={false} className="rounded-none" />
         </div>
         <Separator className="bg-white/20" />
         <SidebarNav items={filtered} />
@@ -107,9 +102,9 @@ export function AppLayout() {
         <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center gap-2 border-b border-border bg-white px-3 py-2 sm:px-4 md:px-8">
           <MobileMenuButton items={mobileItems} />
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-sm font-semibold text-cma-navy sm:text-base md:hidden">
-              CMA Grand-Bassam
-            </h1>
+            <div className="md:hidden">
+              <BrandLogo size="sm" className="max-w-[150px]" />
+            </div>
             <h1 className="hidden text-base font-semibold text-cma-navy md:block">
               Communauté Missionnaire et Apostolique — Grand-Bassam
             </h1>

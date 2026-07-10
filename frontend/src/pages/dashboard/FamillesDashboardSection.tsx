@@ -1,14 +1,4 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
 
 export type FamilleStatRow = {
   famille: string;
@@ -23,10 +13,6 @@ type Props = {
   description?: string;
 };
 
-function shortFamille(name: string, max = 22) {
-  return name.length > max ? `${name.slice(0, max - 1)}…` : name;
-}
-
 export function FamillesDashboardSection({
   familles,
   titre = "Statistiques par famille (adultes)",
@@ -35,13 +21,6 @@ export function FamillesDashboardSection({
   const totalAdultes = familles.reduce((s, f) => s + f.total, 0);
   const totalActifs = familles.reduce((s, f) => s + f.actifs, 0);
   const totalInactifs = familles.reduce((s, f) => s + f.inactifs, 0);
-
-  const chartData = familles.map((f) => ({
-    ...f,
-    shortName: shortFamille(f.famille),
-  }));
-
-  const chartHeight = Math.min(560, Math.max(240, familles.length * 36));
 
   if (familles.length === 0) {
     return (
@@ -103,33 +82,6 @@ export function FamillesDashboardSection({
           </CardContent>
         </Card>
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Effectifs par famille</CardTitle>
-        </CardHeader>
-        <CardContent style={{ height: chartHeight }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={chartData}
-              layout="vertical"
-              margin={{ top: 8, right: 24, left: 8, bottom: 8 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis type="number" allowDecimals={false} />
-              <YAxis dataKey="shortName" type="category" width={140} />
-              <Tooltip
-                labelFormatter={(_, payload) =>
-                  payload?.[0]?.payload?.famille ?? ""
-                }
-              />
-              <Legend />
-              <Bar dataKey="actifs" stackId="a" fill="#2E7D32" name="Actifs" />
-              <Bar dataKey="inactifs" stackId="a" fill="#C62828" name="Inactifs" />
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
 
       <Card>
         <CardHeader>

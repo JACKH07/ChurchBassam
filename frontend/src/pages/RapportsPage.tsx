@@ -31,6 +31,26 @@ export function RapportsPage() {
     window.URL.revokeObjectURL(url);
   };
 
+  const voirPdf = async () => {
+    if (!lastId) return;
+    const res = await api.get(`/rapports/${lastId}/pdf`, { responseType: "blob" });
+    const url = window.URL.createObjectURL(
+      new Blob([res.data], { type: "application/pdf" })
+    );
+    window.open(url, "_blank");
+  };
+
+  const downloadPptx = async () => {
+    if (!lastId) return;
+    const res = await api.get(`/rapports/${lastId}/pptx`, { responseType: "blob" });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rapport-${lastId}.pptx`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-8">
       <h2 className="text-2xl font-bold text-cma-navy">Rapports</h2>
@@ -66,9 +86,17 @@ export function RapportsPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-base">Aperçu (JSON)</CardTitle>
-            <Button variant="gold" type="button" onClick={downloadPdf} disabled={!lastId}>
-              Télécharger PDF
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" type="button" onClick={voirPdf} disabled={!lastId}>
+                Voir le PDF
+              </Button>
+              <Button variant="gold" type="button" onClick={downloadPdf} disabled={!lastId}>
+                Télécharger PDF
+              </Button>
+              <Button variant="gold" type="button" onClick={downloadPptx} disabled={!lastId}>
+                Télécharger PowerPoint
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <pre className="max-h-96 overflow-auto rounded bg-muted p-4 text-xs">{contenu}</pre>

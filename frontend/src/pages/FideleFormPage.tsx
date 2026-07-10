@@ -24,6 +24,10 @@ export function FideleFormPage() {
   );
   const isPublicInscription = location.pathname === "/inscription";
   const initialCategorie = searchParams.get("categorie");
+  const departementIdFromUrl = Number(searchParams.get("departementId") || "") || null;
+  const departementIdAuto =
+    departementIdFromUrl ??
+    (user?.role === "RESPONSABLE" ? user.departementsResponsable?.[0]?.id ?? null : null);
   const categorieFromUrl =
     initialCategorie === "ECOLE_DIMANCHE" || initialCategorie === "ADULTE"
       ? initialCategorie
@@ -318,6 +322,9 @@ export function FideleFormPage() {
           lieuResidence: lieuResidence || null,
           zone: zone || null,
           photoUrl: clearPhoto ? null : undefined,
+          ...(departementIdAuto && !isPublicInscription
+            ? { departementId: departementIdAuto }
+            : {}),
         };
         const { data } = isPublicInscription
           ? await api.post<{ id: number; codeMembre: string; nomPrenoms: string }>(
@@ -342,7 +349,11 @@ export function FideleFormPage() {
           });
           return;
         }
-        navigate(`/fideles/${data.id}`);
+        if (departementIdAuto) {
+          navigate(`/departements/${departementIdAuto}`);
+        } else {
+          navigate(`/fideles/${data.id}`);
+        }
       }
     } catch (err) {
       const message =
@@ -415,8 +426,15 @@ export function FideleFormPage() {
               : "Modifier fidèle"
             : isPublicInscription
               ? "Inscription"
-              : "Nouveau fidèle"}
+              : departementIdAuto
+                ? "Inscrire un membre du département"
+                : "Nouveau fidèle"}
         </CardTitle>
+        {departementIdAuto && !isPublicInscription && !isEditMode ? (
+          <p className="text-sm text-muted-foreground">
+            Le nouveau membre sera automatiquement rattaché au département.
+          </p>
+        ) : null}
         {isEditMode && id ? (
           <p className="text-sm text-muted-foreground">Fiche n° {id} — mettez à jour les champs puis enregistrez.</p>
         ) : null}

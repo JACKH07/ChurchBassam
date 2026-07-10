@@ -1,8 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import api from "@/api/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatFCFA } from "@/lib/utils";
-import type { FamilleStatRow } from "@/pages/dashboard/FamillesDashboardSection";
 
 export type CommunauteKpi = {
   zone: string;
@@ -17,14 +28,12 @@ export type CommunauteKpi = {
   tauxPresenceMoisPct: number;
   cotisationsMoisFCFA: number;
   nbCultesMois: number;
-  byFamille?: FamilleStatRow[];
   nbFamilles?: number;
 };
 
 type ParCommunautePayload = {
   periode: { mois: number; annee: number };
   communautes: CommunauteKpi[];
-  familles?: FamilleStatRow[];
   autres: { zone: string; totalMembres: number };
   sansZone: { totalMembres: number };
   totaux: {
@@ -34,10 +43,18 @@ type ParCommunautePayload = {
   };
 };
 
-const CHART_COLORS = ["#1B3A6B", "#D4A017", "#2E7D32"];
+const CHART_VIOLET = "#5B4FE9";
+const CHART_CORAL = "#F0806A";
+const ZONE_COLORS = [CHART_VIOLET, CHART_CORAL, CHART_VIOLET];
+const HF_COLORS = [CHART_VIOLET, CHART_CORAL];
 
 function periodeLabel(mois: number, annee: number) {
   return `${String(mois).padStart(2, "0")}/${annee}`;
+}
+
+function shortZone(zone: string) {
+  if (zone === "GRAND BASSAM") return "Bassam";
+  return zone.charAt(0) + zone.slice(1).toLowerCase();
 }
 
 export function CommunautesDashboardSection() {
@@ -60,15 +77,66 @@ export function CommunautesDashboardSection() {
       .finally(() => setLoading(false));
   }, []);
 
+  const chartMembres = useMemo(
+    () =>
+      (data?.communautes ?? []).map((c) => ({
+        name: shortZone(c.zone),
+        zone: c.zone,
+        Membres: c.totalMembres,
+        Actifs: c.membresActifs,
+        Inactifs: c.membresInactifs,
+      })),
+    [data]
+  );
+
+  const chartCategories = useMemo(
+    () =>
+      (data?.communautes ?? []).map((c) => ({
+        name: shortZone(c.zone),
+        Adultes: c.adultes,
+        "École du dimanche": c.enfants,
+        Orphelins: c.orphelins,
+      })),
+    [data]
+  );
+
+  const chartPresence = useMemo(
+    () =>
+      (data?.communautes ?? []).map((c) => ({
+        name: shortZone(c.zone),
+        "Présence %": c.tauxPresenceMoisPct,
+        Cultes: c.nbCultesMois,
+      })),
+    [data]
+  );
+
+  const chartCotisations = useMemo(
+    () =>
+      (data?.communautes ?? []).map((c) => ({
+        name: shortZone(c.zone),
+        Cotisations: c.cotisationsMoisFCFA,
+      })),
+    [data]
+  );
+
+  const pieGenre = useMemo(() => {
+    const h = (data?.communautes ?? []).reduce((s, c) => s + c.hommes, 0);
+    const f = (data?.communautes ?? []).reduce((s, c) => s + c.femmes, 0);
+    return [
+      { name: "Hommes", value: h },
+      { name: "Femmes", value: f },
+    ].filter((x) => x.value > 0);
+  }, [data]);
+
   if (loading) {
     return (
-      <p className="text-sm text-muted-foreground">Chargement des communautés…</p>
+      <p className="text-sm text-dash-muted">Chargement du dashboard communautés…</p>
     );
   }
 
   if (error || !data) {
     return (
-      <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <p className="rounded-[16px] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
         {error ?? "Données indisponibles."}
       </p>
     );
@@ -77,77 +145,192 @@ export function CommunautesDashboardSection() {
   return (
     <section className="space-y-6">
       <div>
-        <h3 className="text-lg font-semibold text-cma-navy">Vue par communauté</h3>
-        <p className="text-sm text-muted-foreground">
-          Détail pour chaque communauté CMA Grand-Bassam (période :{" "}
+        <h3 className="text-xl font-bold text-dash-ink">Vue par communauté</h3>
+        <p className="text-sm text-dash-muted">
+          Dashboard graphique — CMA Grand-Bassam (période :{" "}
           {periodeLabel(data.periode.mois, data.periode.annee)}).
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      {/* Mini cartes par zone */}
+      <div className="grid gap-3 sm:grid-cols-3">
         {data.communautes.map((c, i) => (
-          <Card
+          <div
             key={c.zone}
-            className="border-l-4"
-            style={{ borderLeftColor: CHART_COLORS[i % CHART_COLORS.length] }}
+            className="rounded-[16px] border-l-4 bg-white px-4 py-3 shadow-[0_6px_18px_rgba(26,29,38,0.05)]"
+            style={{ borderLeftColor: ZONE_COLORS[i % ZONE_COLORS.length] }}
           >
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base text-cma-navy">{c.zone}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <p className="text-muted-foreground">Membres</p>
-                  <p className="text-xl font-bold text-cma-navy">{c.totalMembres}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Actifs</p>
-                  <p className="text-xl font-bold text-emerald-700">{c.membresActifs}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Adultes</p>
-                  <p className="font-semibold">{c.adultes}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">École du dimanche</p>
-                  <p className="font-semibold">{c.enfants}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Hommes / Femmes</p>
-                  <p className="font-semibold">
-                    {c.hommes} / {c.femmes}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Orphelins</p>
-                  <p className="font-semibold">{c.orphelins}</p>
-                </div>
-              </div>
-              <div className="border-t pt-2 space-y-1">
-                <p>
-                  <span className="text-muted-foreground">Présence moy. (mois) : </span>
-                  <span className="font-medium">{c.tauxPresenceMoisPct} %</span>
-                </p>
-                <p>
-                  <span className="text-muted-foreground">Cotisations payées : </span>
-                  <span className="font-medium text-cma-gold">
-                    {formatFCFA(c.cotisationsMoisFCFA)}
-                  </span>
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {c.membresInactifs} inactif(s) · {c.nbCultesMois} culte(s) ce mois
-                  {(c.nbFamilles ?? c.byFamille?.length ?? 0) > 0
-                    ? ` · ${c.nbFamilles ?? c.byFamille?.length} famille(s)`
-                    : null}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+            <p className="text-xs font-semibold uppercase tracking-wide text-dash-muted">
+              {c.zone}
+            </p>
+            <p className="mt-1 text-2xl font-bold text-dash-ink">{c.totalMembres}</p>
+            <p className="text-xs text-dash-muted">
+              <span className="font-semibold text-emerald-600">{c.membresActifs}</span> actifs
+              {" · "}
+              {c.hommes}H / {c.femmes}F
+            </p>
+          </div>
         ))}
       </div>
 
+      {/* Graphiques rangée 1 */}
+      <ChartCard title="Membres & actifs par communauté">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={chartMembres} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8EAF0" />
+            <XAxis dataKey="name" tick={{ fill: "#8B90A0", fontSize: 12 }} axisLine={false} />
+            <YAxis
+              allowDecimals={false}
+              tick={{ fill: "#8B90A0", fontSize: 12 }}
+              axisLine={false}
+            />
+            <Tooltip
+              contentStyle={{
+                borderRadius: 12,
+                border: "none",
+                boxShadow: "0 8px 24px rgba(26,29,38,0.12)",
+              }}
+            />
+            <Legend iconType="circle" />
+            <Bar dataKey="Membres" fill={CHART_VIOLET} radius={[8, 8, 0, 0]} maxBarSize={36} />
+            <Bar dataKey="Actifs" fill={CHART_CORAL} radius={[8, 8, 0, 0]} maxBarSize={36} />
+            <Bar
+              dataKey="Inactifs"
+              fill={CHART_VIOLET}
+              fillOpacity={0.4}
+              radius={[8, 8, 0, 0]}
+              maxBarSize={36}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </ChartCard>
+
+      {/* Graphiques rangée 2 */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard title="Adultes / École du dimanche / Orphelins">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartCategories} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8EAF0" />
+              <XAxis dataKey="name" tick={{ fill: "#8B90A0", fontSize: 12 }} axisLine={false} />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fill: "#8B90A0", fontSize: 12 }}
+                axisLine={false}
+              />
+              <Tooltip
+                contentStyle={{
+                  borderRadius: 12,
+                  border: "none",
+                  boxShadow: "0 8px 24px rgba(26,29,38,0.12)",
+                }}
+              />
+              <Legend iconType="circle" />
+              <Bar dataKey="Adultes" fill={CHART_VIOLET} radius={[6, 6, 0, 0]} maxBarSize={28} />
+              <Bar
+                dataKey="École du dimanche"
+                fill={CHART_CORAL}
+                radius={[6, 6, 0, 0]}
+                maxBarSize={28}
+              />
+              <Bar
+                dataKey="Orphelins"
+                fill={CHART_VIOLET}
+                fillOpacity={0.45}
+                radius={[6, 6, 0, 0]}
+                maxBarSize={28}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        <ChartCard title="Hommes / Femmes (global)">
+          {pieGenre.length === 0 ? (
+            <Empty />
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={pieGenre}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="45%"
+                  outerRadius={80}
+                  label={({ name, value }) => `${name}: ${value}`}
+                >
+                  {pieGenre.map((_, i) => (
+                    <Cell key={i} fill={HF_COLORS[i % HF_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip />
+                <Legend
+                  verticalAlign="bottom"
+                  iconType="circle"
+                  formatter={(v) => <span className="text-xs text-dash-muted">{v}</span>}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
+      </div>
+
+      {/* Graphiques rangée 3 */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard title="Présence moyenne & cultes (mois)">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartPresence} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8EAF0" />
+              <XAxis dataKey="name" tick={{ fill: "#8B90A0", fontSize: 12 }} axisLine={false} />
+              <YAxis tick={{ fill: "#8B90A0", fontSize: 12 }} axisLine={false} />
+              <Tooltip
+                contentStyle={{
+                  borderRadius: 12,
+                  border: "none",
+                  boxShadow: "0 8px 24px rgba(26,29,38,0.12)",
+                }}
+              />
+              <Legend iconType="circle" />
+              <Bar
+                dataKey="Présence %"
+                fill={CHART_VIOLET}
+                radius={[8, 8, 0, 0]}
+                maxBarSize={40}
+              />
+              <Bar dataKey="Cultes" fill={CHART_CORAL} radius={[8, 8, 0, 0]} maxBarSize={40} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        <ChartCard title="Cotisations payées (FCFA)">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartCotisations} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8EAF0" />
+              <XAxis dataKey="name" tick={{ fill: "#8B90A0", fontSize: 12 }} axisLine={false} />
+              <YAxis
+                tick={{ fill: "#8B90A0", fontSize: 11 }}
+                axisLine={false}
+                tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`}
+              />
+              <Tooltip
+                formatter={(v: number) => formatFCFA(v)}
+                contentStyle={{
+                  borderRadius: 12,
+                  border: "none",
+                  boxShadow: "0 8px 24px rgba(26,29,38,0.12)",
+                }}
+              />
+              <Bar dataKey="Cotisations" radius={[10, 10, 0, 0]} maxBarSize={48}>
+                {chartCotisations.map((_, i) => (
+                  <Cell key={i} fill={ZONE_COLORS[i % ZONE_COLORS.length]} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+      </div>
+
       {(data.autres.totalMembres > 0 || data.sansZone.totalMembres > 0) ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-dash-muted">
           {data.autres.totalMembres > 0
             ? `${data.autres.totalMembres} membre(s) avec une zone non officielle. `
             : null}
@@ -156,52 +339,33 @@ export function CommunautesDashboardSection() {
             : null}
         </p>
       ) : null}
-
-      {data.communautes.some((c) => (c.byFamille?.length ?? 0) > 0) ? (
-        <div className="space-y-4">
-          <h4 className="text-base font-semibold text-cma-navy">Familles par communauté</h4>
-          <div className="grid gap-4 lg:grid-cols-3">
-            {data.communautes.map((c, i) => (
-              <Card
-                key={`fam-${c.zone}`}
-                className="border-l-4"
-                style={{ borderLeftColor: CHART_COLORS[i % CHART_COLORS.length] }}
-              >
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm text-cma-navy">{c.zone}</CardTitle>
-                </CardHeader>
-                <CardContent className="overflow-x-auto text-sm">
-                  {(c.byFamille?.length ?? 0) === 0 ? (
-                    <p className="text-muted-foreground">Aucune famille renseignée.</p>
-                  ) : (
-                    <table className="w-full">
-                      <thead>
-                        <tr className="border-b text-left text-xs text-muted-foreground">
-                          <th className="pb-1 pr-2">Famille</th>
-                          <th className="pb-1 text-right">T.</th>
-                          <th className="pb-1 text-right text-emerald-700">A.</th>
-                          <th className="pb-1 text-right text-red-700">I.</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {c.byFamille!.map((f) => (
-                          <tr key={f.famille} className="border-b border-border/50 last:border-0">
-                            <td className="py-1 pr-2 font-medium">{f.famille}</td>
-                            <td className="py-1 text-right">{f.total}</td>
-                            <td className="py-1 text-right text-emerald-700">{f.actifs}</td>
-                            <td className="py-1 text-right text-red-700">{f.inactifs}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
     </section>
+  );
+}
+
+function ChartCard({
+  title,
+  children,
+  className,
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`rounded-[20px] bg-white p-5 shadow-[0_8px_24px_rgba(26,29,38,0.06)] ${className ?? ""}`}
+    >
+      <h4 className="mb-3 font-semibold text-dash-ink">{title}</h4>
+      <div className="h-56 sm:h-64">{children}</div>
+    </div>
+  );
+}
+
+function Empty() {
+  return (
+    <p className="flex h-full items-center justify-center text-sm text-dash-muted">
+      Aucune donnée.
+    </p>
   );
 }

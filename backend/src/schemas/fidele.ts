@@ -43,6 +43,8 @@ export const fideleCreateSchema = z.object({
   estActif: z.boolean().optional(),
   notes: z.string().optional().nullable(),
   codeMembre: z.string().optional(),
+  /** Rattachement automatique au département (responsable de département). */
+  departementId: z.number().int().positive().optional(),
 });
 
 /** Champs autorisés pour l’inscription publique (/inscription). */
@@ -50,6 +52,7 @@ export const fideleInscriptionSchema = fideleCreateSchema.omit({
   codeMembre: true,
   estActif: true,
   notes: true,
+  departementId: true,
 });
 
 export const fideleUpdateSchema = fideleCreateSchema.partial();

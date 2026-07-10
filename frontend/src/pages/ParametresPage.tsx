@@ -58,6 +58,13 @@ export function ParametresPage() {
   const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState<Role>("SECRETAIRE");
   const [newZone, setNewZone] = useState("");
+  const [newFideleId, setNewFideleId] = useState("");
+  const [newDepartementId, setNewDepartementId] = useState("");
+  const [fideleSearch, setFideleSearch] = useState("");
+  const [fideleOptions, setFideleOptions] = useState<
+    { id: number; nomPrenoms: string; codeMembre: string }[]
+  >([]);
+  const [departements, setDepartements] = useState<{ id: number; nom: string }[]>([]);
   const [userFormError, setUserFormError] = useState<string | null>(null);
   const [userFormSuccess, setUserFormSuccess] = useState<string | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
@@ -84,6 +91,31 @@ export function ParametresPage() {
     load();
   }, []);
 
+  useEffect(() => {
+    if (newRole !== "RESPONSABLE") return;
+    (async () => {
+      const { data } = await api.get("/departements");
+      setDepartements((data ?? []).map((d: { id: number; nom: string }) => ({
+        id: d.id,
+        nom: d.nom,
+      })));
+    })();
+  }, [newRole]);
+
+  useEffect(() => {
+    if (newRole !== "RESPONSABLE" || fideleSearch.trim().length < 2) {
+      setFideleOptions([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      const { data } = await api.get("/fideles", {
+        params: { search: fideleSearch.trim(), limit: 20, page: 1 },
+      });
+      setFideleOptions(data.data ?? []);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [fideleSearch, newRole]);
+
   const saveEglise = async (e: FormEvent) => {
     e.preventDefault();
     await api.put("/parametres/eglise", eglise);
@@ -108,6 +140,8 @@ export function ParametresPage() {
         password: string;
         role: Role;
         communauteZone?: string;
+        fideleId?: number;
+        departementId?: number;
       } = {
         email: newEmail.trim(),
         password: newPassword,
@@ -116,12 +150,28 @@ export function ParametresPage() {
       if (newRole === "SECRETAIRE") {
         payload.communauteZone = newZone.trim();
       }
+      if (newRole === "RESPONSABLE") {
+        if (!newFideleId || !newDepartementId) {
+          setUserFormError("Choisissez le fidèle responsable et son département.");
+          setCreatingUser(false);
+          return;
+        }
+        payload.fideleId = Number(newFideleId);
+        payload.departementId = Number(newDepartementId);
+      }
       await api.post("/auth/register", payload);
       setNewEmail("");
       setNewPassword("");
       setNewRole("SECRETAIRE");
       setNewZone("");
-      setUserFormSuccess("Compte créé. L’utilisateur peut se connecter avec l’e-mail et le mot de passe définis.");
+      setNewFideleId("");
+      setNewDepartementId("");
+      setFideleSearch("");
+      setUserFormSuccess(
+        newRole === "RESPONSABLE"
+          ? "Compte responsable créé. Il peut inscrire les membres de son département."
+          : "Compte créé. L’utilisateur peut se connecter avec l’e-mail et le mot de passe définis."
+      );
       await load();
     } catch (err) {
       const msg = isAxiosError(err)
@@ -277,17 +327,65 @@ export function ParametresPage() {
                       required
                     >
                       <option value="">— Choisir —</option>
-                      {COMMUNAUTES_ZONES.map((nom) => (
-                        <option key={nom} value={nom}>
-                          {nom}
+                      {COMMUNAUTES_ZONES.map((z) => (
+                        <option key={z} value={z}>
+                          {z}
                         </option>
                       ))}
                     </select>
                     <p className="text-xs text-muted-foreground">
-                      Le secrétaire ne verra que les fidèles de cette zone. Créez la zone dans l’onglet
-                      « Zones » si besoin.
+                      Le secrétaire ne verra que les fidèles de cette zone.
                     </p>
                   </div>
+                ) : null}
+                {newRole === "RESPONSABLE" ? (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="new-user-dept">Département</Label>
+                      <select
+                        id="new-user-dept"
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={newDepartementId}
+                        onChange={(e) => setNewDepartementId(e.target.value)}
+                        required
+                      >
+                        <option value="">— Choisir le département —</option>
+                        {departements.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.nom}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="new-user-fidele-search">
+                        Fidèle responsable (chef du département)
+                      </Label>
+                      <Input
+                        id="new-user-fidele-search"
+                        placeholder="Rechercher par nom ou code…"
+                        value={fideleSearch}
+                        onChange={(e) => setFideleSearch(e.target.value)}
+                      />
+                      <select
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={newFideleId}
+                        onChange={(e) => setNewFideleId(e.target.value)}
+                        required
+                      >
+                        <option value="">— Choisir le fidèle —</option>
+                        {fideleOptions.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.nomPrenoms} ({f.codeMembre})
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-muted-foreground">
+                        Ce fidèle sera placé à la tête du département et pourra y
+                        inscrire les membres.
+                      </p>
+                    </div>
+                  </>
                 ) : null}
                 {userFormError ? (
                   <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">

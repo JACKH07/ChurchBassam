@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-
-const CMA_LOGO = "/assets/cma-logo.png";
+import { BrandLogo } from "@/components/BrandLogo";
 
 type LoginScreenLayoutProps = {
   portalLabel?: string;
@@ -23,11 +22,7 @@ export function LoginScreenLayout({
       <div className="absolute inset-0 bg-gradient-to-b from-cma-navy/90 via-cma-teal/75 to-cma-navy/92" aria-hidden />
 
       <div className="relative z-10 flex w-full max-w-md flex-col items-center">
-        <img
-          src={CMA_LOGO}
-          alt="Église Protestante Évangélique CMA — Paroisse de Grand-Bassam"
-          className="mb-6 h-auto w-full max-w-[280px] drop-shadow-md sm:max-w-[320px]"
-        />
+        <BrandLogo size="lg" className="mb-6 drop-shadow-md" />
 
         <p className="mb-1 text-center text-lg font-medium text-white">
           Connectez-vous à votre compte

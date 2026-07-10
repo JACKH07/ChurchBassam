@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import type { Role } from "@/api/client";
-import { roleCan, ROLES_FIDELES } from "@/api/client";
+import { roleCan, ROLES_FIDELES, ROLES_EDIT_FIDELES } from "@/api/client";
 import { useAuth } from "@/store/auth";
 
 type FideleRow = {
@@ -43,7 +43,7 @@ type FideleStats = {
 export function FidelesPage() {
   const { user } = useAuth();
   const scopeZone = user?.communauteZone?.trim() ?? "";
-  const canEdit = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE"]);
+  const canEdit = roleCan(user?.role, ROLES_EDIT_FIDELES);
   const canImport = roleCan(user?.role, ["SUPER_ADMIN", "PASTEUR", "SECRETAIRE"]);
   const canImportExcel = canImport && !scopeZone;
 
