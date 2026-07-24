@@ -1,9 +1,8 @@
 {
   "extends": "./frontend/tsconfig.json",
   "compilerOptions": {
-    "baseUrl": "frontend",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["./frontend/src/*"]
     }
   },
   "include": ["frontend/src"]

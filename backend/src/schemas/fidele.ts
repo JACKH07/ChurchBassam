@@ -55,6 +55,16 @@ export const fideleInscriptionSchema = fideleCreateSchema.omit({
   departementId: true,
 });
 
+/** Vérification publique « déjà inscrit ? » (QR / page rejoindre). */
+export const fideleInscriptionVerifierQuerySchema = z.object({
+  nom: z
+    .string()
+    .trim()
+    .min(2, "Saisissez au moins 2 caractères")
+    .max(120)
+    .transform((v) => v.replace(/\s+/g, " ")),
+});
+
 export const fideleUpdateSchema = fideleCreateSchema.partial();
 
 export const fideleListQuerySchema = z.object({

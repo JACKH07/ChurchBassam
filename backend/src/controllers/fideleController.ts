@@ -10,6 +10,7 @@ import {
 import {
   fideleCreateSchema,
   fideleInscriptionSchema,
+  fideleInscriptionVerifierQuerySchema,
   fideleListQuerySchema,
   fideleUpdateSchema,
 } from "../schemas/fidele";
@@ -451,6 +452,42 @@ export async function create(req: Request, res: Response) {
 
   invalidateFideleStatsCache();
   return res.status(201).json(f);
+}
+
+/**
+ * Vérification publique par nom : le fidèle scanne le QR, saisit son nom,
+ * et sait s’il est déjà inscrit avant d’ouvrir le formulaire.
+ */
+export async function verifyInscription(req: Request, res: Response) {
+  const { nom } = fideleInscriptionVerifierQuerySchema.parse(req.query);
+  const matches = await prisma.fidele.findMany({
+    where: {
+      estActif: true,
+      nomPrenoms: { contains: nom },
+    },
+    select: {
+      nomPrenoms: true,
+      codeMembre: true,
+      zone: true,
+    },
+    orderBy: { nomPrenoms: "asc" },
+    take: 8,
+  });
+
+  const exact = matches.filter(
+    (m) => m.nomPrenoms.trim().toLowerCase() === nom.toLowerCase()
+  );
+  const results = exact.length > 0 ? exact : matches;
+
+  return res.json({
+    existe: results.length > 0,
+    recherche: nom,
+    resultats: results.map((m) => ({
+      nomPrenoms: m.nomPrenoms,
+      codeMembre: m.codeMembre,
+      zone: m.zone,
+    })),
+  });
 }
 
 /** Inscription publique sans authentification (formulaire /inscription). */

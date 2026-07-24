@@ -75,6 +75,7 @@ r.get(
   authorize(...ROLES_IMPORT_EXPORT_FIDELES),
   fidele.exportExcel
 );
+r.get("/fideles/inscription/verifier", fidele.verifyInscription);
 r.post(
   "/fideles/inscription",
   validateBody(fideleInscriptionSchema),

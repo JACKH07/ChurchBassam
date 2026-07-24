@@ -1,15 +1,14 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "commonjs",
+    "module": "Node16",
     "lib": ["ES2022"],
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "moduleResolution": "node",
-    "noEmit": true,
-    "baseUrl": "."
+    "moduleResolution": "Node16",
+    "noEmit": true
   },
   "include": ["src/**/*", "prisma/**/*.ts", "prisma.config.ts"]
 }

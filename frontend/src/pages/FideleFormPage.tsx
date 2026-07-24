@@ -75,6 +75,17 @@ export function FideleFormPage() {
     codeMembre: string;
     nomPrenoms: string;
   } | null>(null);
+  /** Étape QR publique : vérifier le nom avant d’ouvrir le formulaire. */
+  const [inscriptionStep, setInscriptionStep] = useState<"verify" | "form">(
+    () => (searchParams.get("etape") === "form" ? "form" : "verify")
+  );
+  const [verifyNom, setVerifyNom] = useState("");
+  const [verifyLoading, setVerifyLoading] = useState(false);
+  const [verifyError, setVerifyError] = useState("");
+  const [verifyDone, setVerifyDone] = useState(false);
+  const [verifyMatches, setVerifyMatches] = useState<
+    Array<{ nomPrenoms: string; codeMembre: string; zone: string | null }>
+  >([]);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [clearPhoto, setClearPhoto] = useState(false);
@@ -396,6 +407,44 @@ export function FideleFormPage() {
     );
   }
 
+  const goToInscriptionForm = (prefillNom?: string) => {
+    const nom = (prefillNom ?? verifyNom).trim();
+    if (nom) setNomPrenoms(nom);
+    setInscriptionStep("form");
+  };
+
+  const onVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    setVerifyError("");
+    setVerifyDone(false);
+    setVerifyMatches([]);
+    const nom = verifyNom.trim().replace(/\s+/g, " ");
+    if (nom.length < 2) {
+      setVerifyError("Saisissez au moins 2 caractères.");
+      return;
+    }
+    setVerifyLoading(true);
+    try {
+      const { data } = await api.get<{
+        existe: boolean;
+        resultats: Array<{
+          nomPrenoms: string;
+          codeMembre: string;
+          zone: string | null;
+        }>;
+      }>("/fideles/inscription/verifier", { params: { nom } });
+      setVerifyMatches(data.resultats ?? []);
+      setVerifyDone(true);
+    } catch (err) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message ?? "Vérification impossible. Réessayez dans un instant.";
+      setVerifyError(message);
+    } finally {
+      setVerifyLoading(false);
+    }
+  };
+
   if (inscriptionSuccess) {
     return (
       <Card className="mx-auto max-w-lg">
@@ -418,6 +467,96 @@ export function FideleFormPage() {
     );
   }
 
+  if (isPublicInscription && inscriptionStep === "verify") {
+    return (
+      <Card className="mx-auto max-w-lg">
+        <CardHeader>
+          <CardTitle className="text-cma-navy">Êtes-vous déjà inscrit ?</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Saisissez votre nom et prénoms pour vérifier. Si vous n’êtes pas encore
+            inscrit, un lien d’inscription s’affichera.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form onSubmit={onVerify} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="verify-nom">Nom et prénoms</Label>
+              <Input
+                id="verify-nom"
+                value={verifyNom}
+                onChange={(e) => {
+                  setVerifyNom(e.target.value);
+                  setVerifyDone(false);
+                  setVerifyMatches([]);
+                  setVerifyError("");
+                }}
+                placeholder="Ex. Kouassi Jean"
+                autoComplete="name"
+                required
+              />
+            </div>
+            {verifyError ? (
+              <p className="text-sm text-red-600" role="alert">
+                {verifyError}
+              </p>
+            ) : null}
+            <Button type="submit" className="w-full" disabled={verifyLoading}>
+              {verifyLoading ? "Vérification…" : "Vérifier"}
+            </Button>
+          </form>
+
+          {verifyDone && verifyMatches.length > 0 ? (
+            <div className="space-y-3 rounded-md border border-cma-navy/20 bg-muted/30 p-4">
+              <p className="text-sm font-medium text-cma-navy">
+                {verifyMatches.length === 1
+                  ? "Une fiche correspond à votre recherche — vous êtes déjà inscrit."
+                  : `${verifyMatches.length} fiches correspondent à votre recherche.`}
+              </p>
+              <ul className="space-y-2">
+                {verifyMatches.map((m) => (
+                  <li
+                    key={m.codeMembre}
+                    className="rounded-md border bg-background px-3 py-2 text-sm"
+                  >
+                    <p className="font-medium">{m.nomPrenoms}</p>
+                    <p className="font-mono text-cma-navy">{m.codeMembre}</p>
+                    {m.zone ? (
+                      <p className="text-xs text-muted-foreground">{m.zone}</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">
+                Conservez votre code membre. Si ce n’est pas vous (homonyme), vous
+                pouvez quand même vous inscrire.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => goToInscriptionForm()}
+              >
+                Ce n’est pas moi — s’inscrire
+              </Button>
+            </div>
+          ) : null}
+
+          {verifyDone && verifyMatches.length === 0 ? (
+            <div className="space-y-3 rounded-md border border-dashed p-4">
+              <p className="text-sm text-muted-foreground">
+                Aucune inscription trouvée pour « {verifyNom.trim()} ». Vous
+                pouvez créer votre fiche.
+              </p>
+              <Button type="button" className="w-full" onClick={() => goToInscriptionForm()}>
+                S’inscrire maintenant
+              </Button>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card className="max-w-6xl">
       <CardHeader>
@@ -432,6 +571,20 @@ export function FideleFormPage() {
                 ? "Inscrire un membre du département"
                 : "Nouveau fidèle"}
         </CardTitle>
+        {isPublicInscription ? (
+          <button
+            type="button"
+            className="text-left text-sm text-muted-foreground underline-offset-4 hover:underline"
+            onClick={() => {
+              setInscriptionStep("verify");
+              setVerifyDone(false);
+              setVerifyMatches([]);
+              setVerifyError("");
+            }}
+          >
+            ← Vérifier d’abord si je suis déjà inscrit
+          </button>
+        ) : null}
         {departementIdAuto && !isPublicInscription && !isEditMode ? (
           <p className="text-sm text-muted-foreground">
             Le nouveau membre sera automatiquement rattaché au département.
