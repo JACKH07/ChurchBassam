@@ -33,6 +33,23 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Impression : seul le bloc #rapport-moisson (tableau de bord + cotisations) est imprimé */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #rapport-moisson,
+  #rapport-moisson * {
+    visibility: visible !important;
+  }
+  #rapport-moisson {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}
+
 @layer components {
   /* Espace pour la barre de navigation mobile fixe — contenu entièrement visible en bas */
   .app-main {

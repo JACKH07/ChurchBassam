@@ -12,11 +12,13 @@ import {
   FileText,
   Settings,
   Bell,
+  Wheat,
 } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { LOGIN_PATH } from "@/lib/authRedirect";
 import {
   roleCan,
+  canAccessMoisson,
   ROLES_ACTIVITES_LECTURE,
   ROLES_DASHBOARD,
   ROLES_FIDELES,
@@ -50,6 +52,7 @@ const nav: NavItem[] = [
   { to: "/cultes", label: "Cultes", icon: Church, roles: ROLES_CULTES_MENU },
   { to: "/presences", label: "Présences", icon: ClipboardList, roles: ROLES_PRESENCES },
   { to: "/finances", label: "Finances", icon: Wallet, roles: ROLES_FINANCES },
+  { to: "/moisson", label: "Espace Moisson", icon: Wheat, roles: ["SUPER_ADMIN", "PASTEUR", "PCO", "SECRETAIRE", "TRESORIER"] },
   { to: "/activites", label: "Activités", icon: CalendarDays, roles: ROLES_ACTIVITES_LECTURE },
   { to: "/annonces", label: "Annonces", icon: Megaphone, roles: ROLES_ANNONCES_GESTION },
   { to: "/rapports", label: "Rapports", icon: FileText, roles: ROLES_RAPPORTS },
@@ -85,7 +88,9 @@ export function AppLayout() {
   const navigate = useNavigate();
   const role = user?.role;
 
-  const filtered = nav.filter((n) => roleCan(role, n.roles));
+  const filtered = nav.filter((n) =>
+    n.to === "/moisson" ? canAccessMoisson(user) : roleCan(role, n.roles)
+  );
   const mobileItems = filtered.map(({ to, label, icon }) => ({ to, label, icon }));
 
   return (

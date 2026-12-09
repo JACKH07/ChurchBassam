@@ -26,6 +26,7 @@ export type Role =
   | "SECRETAIRE"
   | "TRESORIER"
   | "RESPONSABLE"
+  | "PCO"
   | "MEMBRE";
 
 export function roleCan(
@@ -136,4 +137,36 @@ export function isSuperAdminRole(role: Role | undefined): boolean {
 
 export function isTresorierRole(role: Role | undefined): boolean {
   return role === "TRESORIER";
+}
+
+export function isSecretaireGeneralUser(
+  user: { role?: Role; communauteZone?: string | null } | null | undefined
+): boolean {
+  return (
+    user?.role === "SECRETAIRE" &&
+    (!user.communauteZone || user.communauteZone.trim().length === 0)
+  );
+}
+
+/** Vue globale Espace Moisson : PCO, Pasteur, Secrétaire Général (sans zone) et Super Admin. */
+export function canViewMoissonGlobal(
+  user: { role?: Role; communauteZone?: string | null } | null | undefined
+): boolean {
+  if (!user?.role) return false;
+  if (
+    user.role === "SUPER_ADMIN" ||
+    user.role === "PASTEUR" ||
+    user.role === "PCO"
+  ) {
+    return true;
+  }
+  return isSecretaireGeneralUser(user);
+}
+
+/** Accès à l’onglet Espace Moisson : vue globale + Trésorier (cotisations membres & familles). */
+export function canAccessMoisson(
+  user: { role?: Role; communauteZone?: string | null } | null | undefined
+): boolean {
+  if (!user?.role) return false;
+  return user.role === "TRESORIER" || canViewMoissonGlobal(user);
 }

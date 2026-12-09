@@ -105,3 +105,51 @@ export const ROLES_CULTES_SUPPRESSION: Role[] = [
 
 /** Annonces : super admin et secrétaires. */
 export const ROLES_ANNONCES_GESTION: Role[] = [Role.SUPER_ADMIN, Role.SECRETAIRE];
+
+/** Espace Moisson — rôles pouvant entrer dans le module (contrôle fin secrétaire GN dans le contrôleur). */
+export const ROLES_MOISSON_ACCES: Role[] = [
+  Role.SUPER_ADMIN,
+  Role.PASTEUR,
+  Role.PCO,
+  Role.SECRETAIRE,
+  Role.TRESORIER,
+];
+
+/** Espace Moisson — vue globale (PCO, Pasteur, Secrétaire Général sans zone, Super Admin). */
+export const ROLES_MOISSON_GLOBAL: Role[] = [
+  Role.SUPER_ADMIN,
+  Role.PASTEUR,
+  Role.PCO,
+  Role.SECRETAIRE,
+];
+
+export function isSecretaireGeneral(auth: {
+  role: Role;
+  communauteZone?: string | null;
+}): boolean {
+  return (
+    auth.role === Role.SECRETAIRE &&
+    (!auth.communauteZone || auth.communauteZone.trim().length === 0)
+  );
+}
+
+export function canViewMoissonGlobal(auth: {
+  role: Role;
+  communauteZone?: string | null;
+}): boolean {
+  if (
+    auth.role === Role.SUPER_ADMIN ||
+    auth.role === Role.PASTEUR ||
+    auth.role === Role.PCO
+  ) {
+    return true;
+  }
+  return isSecretaireGeneral(auth);
+}
+
+export function canViewMoissonCotisations(auth: {
+  role: Role;
+  communauteZone?: string | null;
+}): boolean {
+  return auth.role === Role.TRESORIER || canViewMoissonGlobal(auth);
+}

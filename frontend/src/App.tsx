@@ -18,6 +18,7 @@ import { ActivitesPage } from "@/pages/ActivitesPage";
 import { AnnoncesPage } from "@/pages/AnnoncesPage";
 import { RapportsPage } from "@/pages/RapportsPage";
 import { ParametresPage } from "@/pages/ParametresPage";
+import { MoissonPage } from "@/pages/MoissonPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { LOGIN_PATH } from "@/lib/authRedirect";
 import { INSCRIPTION_PATH } from "@/lib/appConfig";
@@ -54,6 +55,7 @@ export default function App() {
               <Route path="cultes/:id" element={<CulteDetailPage />} />
               <Route path="presences" element={<PresencesPage />} />
               <Route path="finances" element={<FinancesPage />} />
+              <Route path="moisson" element={<MoissonPage />} />
               <Route path="activites" element={<ActivitesPage />} />
               <Route path="annonces" element={<AnnoncesPage />} />
               <Route path="rapports" element={<RapportsPage />} />

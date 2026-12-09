@@ -30,7 +30,26 @@ type FideleRow = {
   estBaptise: boolean;
   photoUrl?: string | null;
   user?: { role: Role } | null;
+  statutMoisson?: {
+    montantTotal: number;
+    montantPaye: number;
+    resteAPayer: number;
+    statut: string;
+  };
 };
+
+type CotisationDetail = {
+  id: number;
+  montantAttendu: number;
+  montantPaye: number;
+  statut: string;
+  datePaiement?: string | null;
+  campagne?: { annee: number; titre: string } | null;
+};
+
+function formatMontant(n: number) {
+  return `${Math.round(n).toLocaleString("fr-FR")} FCFA`;
+}
 
 type FideleStats = {
   totalEnfants: number;
@@ -55,6 +74,23 @@ export function FidelesPage() {
   const [stats, setStats] = useState<FideleStats | null>(null);
   const [departements, setDepartements] = useState<{ id: number; nom: string }[]>([]);
   const [data, setData] = useState<{ data: FideleRow[]; meta: { total: number; totalPages: number } } | null>(null);
+  const [cotisationFidele, setCotisationFidele] = useState<FideleRow | null>(null);
+  const [cotisationDetails, setCotisationDetails] = useState<CotisationDetail[]>([]);
+  const [cotisationLoading, setCotisationLoading] = useState(false);
+
+  const openCotisationModal = async (f: FideleRow) => {
+    setCotisationFidele(f);
+    setCotisationDetails([]);
+    setCotisationLoading(true);
+    try {
+      const { data: detail } = await api.get(`/fideles/${f.id}`);
+      setCotisationDetails(detail?.cotisationsMoisson ?? []);
+    } catch {
+      setCotisationDetails([]);
+    } finally {
+      setCotisationLoading(false);
+    }
+  };
 
   const load = async (p = page, q = search) => {
     const { data: res } = await api.get("/fideles", {
@@ -265,7 +301,7 @@ export function FidelesPage() {
                   <TableHead>Activité</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead>Statut</TableHead>
-                  {canEdit ? <TableHead>Action</TableHead> : null}
+                  <TableHead>Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -309,23 +345,33 @@ export function FidelesPage() {
                         {f.estBaptise ? <Badge variant="outline">Baptisé</Badge> : null}
                       </div>
                     </TableCell>
-                    {canEdit ? (
-                      <TableCell>
-                        <div className="flex flex-wrap gap-2">
-                          <Button type="button" size="sm" variant="outline" asChild>
-                            <Link to={`/fideles/${f.id}/edit`}>Modifier</Link>
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => onDelete(f.id)}
-                          >
-                            Supprimer
-                          </Button>
-                        </div>
-                      </TableCell>
-                    ) : null}
+                    <TableCell>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openCotisationModal(f)}
+                        >
+                          Cotisation
+                        </Button>
+                        {canEdit ? (
+                          <>
+                            <Button type="button" size="sm" variant="outline" asChild>
+                              <Link to={`/fideles/${f.id}/edit`}>Modifier</Link>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => onDelete(f.id)}
+                            >
+                              Supprimer
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -356,6 +402,154 @@ export function FidelesPage() {
           </div>
         </>
       )}
+
+      {cotisationFidele ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setCotisationFidele(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-cma-navy">
+                  Évolution de la cotisation
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {cotisationFidele.nomPrenoms} ({cotisationFidele.codeMembre})
+                </p>
+              </div>
+              <Badge
+                variant={
+                  cotisationFidele.statutMoisson?.statut === "Soldé"
+                    ? "success"
+                    : cotisationFidele.statutMoisson?.statut === "Non soldé"
+                      ? "danger"
+                      : "outline"
+                }
+              >
+                {cotisationFidele.statutMoisson?.statut ?? "Aucun engagement"}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-md border bg-slate-50 p-3">
+                <p className="text-xs text-muted-foreground">Montant total</p>
+                <p className="mt-1 text-base font-semibold text-cma-navy">
+                  {formatMontant(cotisationFidele.statutMoisson?.montantTotal ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-md border bg-emerald-50/60 p-3">
+                <p className="text-xs text-muted-foreground">Montant payé</p>
+                <p className="mt-1 text-base font-semibold text-emerald-700">
+                  {formatMontant(cotisationFidele.statutMoisson?.montantPaye ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-md border bg-amber-50/60 p-3">
+                <p className="text-xs text-muted-foreground">Reste à payer</p>
+                <p className="mt-1 text-base font-semibold text-amber-700">
+                  {formatMontant(cotisationFidele.statutMoisson?.resteAPayer ?? 0)}
+                </p>
+              </div>
+            </div>
+
+            {(cotisationFidele.statutMoisson?.montantTotal ?? 0) > 0 ? (
+              <div className="mt-4">
+                <div className="mb-1 flex justify-between text-xs text-muted-foreground">
+                  <span>Progression</span>
+                  <span>
+                    {Math.min(
+                      100,
+                      Math.round(
+                        ((cotisationFidele.statutMoisson?.montantPaye ?? 0) /
+                          (cotisationFidele.statutMoisson?.montantTotal ?? 1)) *
+                          100
+                      )
+                    )}
+                    %
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full rounded-full bg-emerald-600 transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          ((cotisationFidele.statutMoisson?.montantPaye ?? 0) /
+                            (cotisationFidele.statutMoisson?.montantTotal ?? 1)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <div className="mt-5">
+              <p className="mb-2 text-sm font-medium text-cma-navy">
+                Détail par campagne
+              </p>
+              {cotisationLoading ? (
+                <p className="text-sm text-muted-foreground">Chargement…</p>
+              ) : cotisationDetails.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Aucune cotisation enregistrée pour ce fidèle.
+                </p>
+              ) : (
+                <div className="max-h-56 overflow-y-auto rounded-md border">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2">Campagne</th>
+                        <th className="px-3 py-2 text-right">Total</th>
+                        <th className="px-3 py-2 text-right">Payé</th>
+                        <th className="px-3 py-2 text-right">Reste</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {cotisationDetails.map((c) => {
+                        const attendu = Number(c.montantAttendu ?? 0);
+                        const paye = Number(c.montantPaye ?? 0);
+                        const reste = Math.max(0, attendu - paye);
+                        return (
+                          <tr key={c.id}>
+                            <td className="px-3 py-2 font-medium">
+                              {c.campagne
+                                ? `${c.campagne.titre} (${c.campagne.annee})`
+                                : "Moisson"}
+                            </td>
+                            <td className="px-3 py-2 text-right">{formatMontant(attendu)}</td>
+                            <td className="px-3 py-2 text-right text-emerald-700">
+                              {formatMontant(paye)}
+                            </td>
+                            <td className="px-3 py-2 text-right text-amber-700">
+                              {formatMontant(reste)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCotisationFidele(null)}
+              >
+                Fermer
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

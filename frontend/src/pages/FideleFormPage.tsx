@@ -57,6 +57,7 @@ export function FideleFormPage() {
   const [domaineActivite, setDomaineActivite] = useState("");
   const [statutMatrimonial, setStatutMatrimonial] = useState("");
   const [famille, setFamille] = useState("");
+  const [familleNucleaireNom, setFamilleNucleaireNom] = useState("");
   const [estBaptise, setEstBaptise] = useState(false);
   const [anneeBapteme, setAnneeBapteme] = useState("");
   const [activiteReligieuse1, setActiviteReligieuse1] = useState("");
@@ -99,6 +100,7 @@ export function FideleFormPage() {
     "Famille Abraham",
     "Famille Noé",
     "Famille Déborah",
+    "Famille nucléaire",
   ];
 
   const formatDateInput = (v?: string | null) => {
@@ -174,6 +176,7 @@ export function FideleFormPage() {
         setDomaineActivite(data.domaineActivite ?? "");
         setStatutMatrimonial(data.statutMatrimonial ?? "");
         setFamille(data.famille ?? "");
+        setFamilleNucleaireNom(data.familleNucleaireNom ?? "");
         setEstBaptise(Boolean(data.estBaptise));
         setAnneeBapteme(data.anneeBapteme ? String(data.anneeBapteme) : "");
         setActiviteReligieuse1(data.activiteReligieuse1 ?? "");
@@ -241,6 +244,14 @@ export function FideleFormPage() {
         setError("Date de naissance invalide. Format attendu : JJ/MM/AAAA.");
         return;
       }
+      if (
+        categorie === "ADULTE" &&
+        famille === "Famille nucléaire" &&
+        !familleNucleaireNom.trim()
+      ) {
+        setError("Veuillez renseigner le nom et prénoms pour la famille nucléaire.");
+        return;
+      }
       if (isEditMode && id) {
         const payload = {
           categorie,
@@ -269,6 +280,10 @@ export function FideleFormPage() {
           domaineActivite: categorie === "ADULTE" ? domaineActivite || null : null,
           statutMatrimonial: categorie === "ADULTE" ? statutMatrimonial || null : null,
           famille: categorie === "ADULTE" ? famille || null : null,
+          familleNucleaireNom:
+            categorie === "ADULTE" && famille === "Famille nucléaire"
+              ? familleNucleaireNom.trim() || null
+              : null,
           estBaptise,
           anneeBapteme: anneeBapteme ? Number(anneeBapteme) : null,
           activiteReligieuse1:
@@ -322,6 +337,10 @@ export function FideleFormPage() {
           domaineActivite: categorie === "ADULTE" ? domaineActivite || null : null,
           statutMatrimonial: categorie === "ADULTE" ? statutMatrimonial || null : null,
           famille: categorie === "ADULTE" ? famille || null : null,
+          familleNucleaireNom:
+            categorie === "ADULTE" && famille === "Famille nucléaire"
+              ? familleNucleaireNom.trim() || null
+              : null,
           estBaptise,
           anneeBapteme: anneeBapteme ? Number(anneeBapteme) : null,
           activiteReligieuse1:
@@ -769,7 +788,13 @@ export function FideleFormPage() {
                   <select
                     className="flex h-10 w-full rounded-md border border-border px-3"
                     value={famille}
-                    onChange={(e) => setFamille(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFamille(val);
+                      if (val !== "Famille nucléaire") {
+                        setFamilleNucleaireNom("");
+                      }
+                    }}
                   >
                     <option value="">Sélectionner une famille</option>
                     {famille && !FAMILLES.includes(famille) ? (
@@ -782,6 +807,20 @@ export function FideleFormPage() {
                     ))}
                   </select>
                 </div>
+                {famille === "Famille nucléaire" ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="famille-nucleaire-nom">
+                      Nom et prénoms (Famille nucléaire)
+                    </Label>
+                    <Input
+                      id="famille-nucleaire-nom"
+                      value={familleNucleaireNom}
+                      onChange={(e) => setFamilleNucleaireNom(e.target.value)}
+                      placeholder="Ex. Kouassi Jean & Marie"
+                      required
+                    />
+                  </div>
+                ) : null}
                 <div className="space-y-2">
                   <Label>Baptisé</Label>
                   <select

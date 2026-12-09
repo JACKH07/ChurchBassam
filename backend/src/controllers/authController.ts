@@ -12,6 +12,7 @@ const ROLES_ASSIGNABLE_BY_SUPER_ADMIN: Role[] = [
   Role.SECRETAIRE,
   Role.TRESORIER,
   Role.RESPONSABLE,
+  Role.PCO,
   Role.MEMBRE,
 ];
 import type { UserMePayload, UserWithCommunauteFields } from "../types/userWithCommunaute";

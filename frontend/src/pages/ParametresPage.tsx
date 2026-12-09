@@ -21,6 +21,7 @@ import { COMMUNAUTES_ZONES } from "@/constants/communautes";
 const ROLES_CREATABLE: { value: Role; label: string }[] = [
   { value: "SECRETAIRE", label: "Secrétaire (communauté)" },
   { value: "TRESORIER", label: "Trésorier" },
+  { value: "PCO", label: "PCO (Espace Moisson)" },
   { value: "ANCIEN", label: "Ancien" },
   { value: "RESPONSABLE", label: "Responsable de département" },
   { value: "MEMBRE", label: "Membre (espace fidèle)" },
@@ -33,6 +34,7 @@ const ROLE_LABELS: Record<string, string> = {
   SECRETAIRE: "Secrétaire",
   TRESORIER: "Trésorier",
   RESPONSABLE: "Responsable",
+  PCO: "PCO",
   MEMBRE: "Membre",
 };
 

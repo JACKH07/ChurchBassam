@@ -25,6 +25,7 @@ export const fideleCreateSchema = z.object({
   domaineActivite: z.string().optional().nullable(),
   statutMatrimonial: z.string().optional().nullable(),
   famille: z.string().optional().nullable(),
+  familleNucleaireNom: z.string().trim().max(191).optional().nullable(),
   estBaptise: z.boolean().optional(),
   anneeBapteme: z.number().int().optional().nullable(),
   activiteReligieuse1: z.string().optional().nullable(),

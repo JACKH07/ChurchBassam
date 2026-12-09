@@ -34,6 +34,7 @@ export type UserRole =
   | "SECRETAIRE"
   | "TRESORIER"
   | "RESPONSABLE"
+  | "PCO"
   | "MEMBRE";
 
 export interface AuthPayload {

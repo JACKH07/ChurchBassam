@@ -37,6 +37,7 @@ type FideleDetail = {
   domaineActivite?: string | null;
   statutMatrimonial?: string | null;
   famille?: string | null;
+  familleNucleaireNom?: string | null;
   estBaptise: boolean;
   anneeBapteme?: number | null;
   activiteReligieuse1?: string | null;
@@ -67,6 +68,21 @@ type FideleDetail = {
     montant: number;
     statut: string;
   }[];
+  cotisationsMoisson?: {
+    id: number;
+    montantAttendu: number;
+    montantPaye: number;
+    statut: string;
+    datePaiement?: string | null;
+    notes?: string | null;
+    campagne: { id: number; titre: string; annee: number };
+  }[];
+  statutMoisson?: {
+    montantTotal: number;
+    montantPaye: number;
+    resteAPayer: number;
+    statut: string;
+  };
   dons: { id: number; montant: number; objet?: string | null; date: string }[];
 };
 
@@ -121,6 +137,19 @@ export function FideleDetailPage() {
                 {f.estActif ? "Actif" : "Inactif"}
               </Badge>
               {f.estBaptise ? <Badge>Baptisé</Badge> : null}
+              {f.statutMoisson && f.statutMoisson.statut !== "Aucun engagement" ? (
+                <Badge
+                  variant={
+                    f.statutMoisson.statut === "Soldé"
+                      ? "success"
+                      : f.statutMoisson.statut === "Non soldé"
+                        ? "danger"
+                        : "gold"
+                  }
+                >
+                  Moisson : {f.statutMoisson.statut}
+                </Badge>
+              ) : null}
             </div>
           </div>
         </div>
@@ -174,6 +203,12 @@ export function FideleDetailPage() {
             <Dt label="Domaine" v={f.domaineActivite} />
             <Dt label="Matrimonial" v={f.statutMatrimonial} />
             <Dt label="Famille" v={f.famille} />
+            {f.famille === "Famille nucléaire" || f.familleNucleaireNom ? (
+              <Dt
+                label="Famille nucléaire (Nom et prénoms)"
+                v={f.familleNucleaireNom}
+              />
+            ) : null}
             <Dt label="Année baptême" v={f.anneeBapteme?.toString()} />
             <Dt label="N° carte" v={f.numeroCarte} />
             <Dt label="Résidence" v={f.lieuResidence} />
@@ -232,6 +267,74 @@ export function FideleDetailPage() {
           </Table>
         </TabsContent>
         <TabsContent value="finances" className="space-y-6 rounded-lg border border-border bg-white p-4">
+          <div className="space-y-3 rounded-lg border border-cma-gold/40 bg-amber-50/30 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-cma-navy">Statut Moisson</p>
+              <Badge
+                variant={
+                  f.statutMoisson?.statut === "Soldé"
+                    ? "success"
+                    : f.statutMoisson?.statut === "Non soldé"
+                      ? "danger"
+                      : "gold"
+                }
+              >
+                {f.statutMoisson?.statut ?? "Aucun engagement"}
+              </Badge>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-md border bg-white p-3">
+                <p className="text-xs text-muted-foreground">Montant total</p>
+                <p className="text-base font-bold text-cma-navy">
+                  {formatFCFA(f.statutMoisson?.montantTotal ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-md border bg-white p-3">
+                <p className="text-xs text-muted-foreground">Montant payé</p>
+                <p className="text-base font-bold text-emerald-700">
+                  {formatFCFA(f.statutMoisson?.montantPaye ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-md border bg-white p-3">
+                <p className="text-xs text-muted-foreground">Reste à payer</p>
+                <p className="text-base font-bold text-amber-700">
+                  {formatFCFA(f.statutMoisson?.resteAPayer ?? 0)}
+                </p>
+              </div>
+            </div>
+            {(f.cotisationsMoisson ?? []).length > 0 ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Campagne</TableHead>
+                    <TableHead>Montant total</TableHead>
+                    <TableHead>Montant payé</TableHead>
+                    <TableHead>Reste à payer</TableHead>
+                    <TableHead>Statut</TableHead>
+                    <TableHead>Dernier versement</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(f.cotisationsMoisson ?? []).map((cm) => (
+                    <TableRow key={cm.id}>
+                      <TableCell>
+                        {cm.campagne.titre} ({cm.campagne.annee})
+                      </TableCell>
+                      <TableCell>{formatFCFA(cm.montantAttendu)}</TableCell>
+                      <TableCell className="font-medium text-emerald-700">
+                        {formatFCFA(cm.montantPaye)}
+                      </TableCell>
+                      <TableCell className="font-medium text-amber-700">
+                        {formatFCFA(Math.max(0, cm.montantAttendu - cm.montantPaye))}
+                      </TableCell>
+                      <TableCell>{cm.statut}</TableCell>
+                      <TableCell>{formatDateFR(cm.datePaiement)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : null}
+          </div>
           <div>
             <p className="mb-2 font-medium text-cma-navy">Cotisations</p>
             <Table>

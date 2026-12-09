@@ -35,6 +35,7 @@ enum Role {
   SECRETAIRE
   TRESORIER
   RESPONSABLE
+  PCO
   MEMBRE
 }
 
@@ -76,6 +77,7 @@ model Fidele {
   domaineActivite       String?
   statutMatrimonial     String?
   famille               String?
+  familleNucleaireNom   String?
   estBaptise            Boolean   @default(false)
   anneeBapteme          Int?
   activiteReligieuse1   String?
@@ -99,6 +101,7 @@ model Fidele {
   departementsResponsable Departement[] @relation("DepartementResponsable")
   presences             Presence[]
   cotisations           Cotisation[]
+  cotisationsMoisson    CotisationMoisson[]
   dons                  Don[]
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
@@ -320,4 +323,56 @@ enum TypeRapport {
   PRESENCES
   FINANCES
   MEMBRES
+}
+
+model CampagneMoisson {
+  id             Int                  @id @default(autoincrement())
+  annee          Int
+  titre          String
+  theme          String?
+  objectifGlobal Float                @default(0)
+  dateDebut      DateTime?
+  dateFin        DateTime?
+  estActive      Boolean              @default(true)
+  cotisations    CotisationMoisson[]
+  participants   ParticipantMoisson[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([annee])
+}
+
+model ParticipantMoisson {
+  id         Int              @id @default(autoincrement())
+  campagneId Int?
+  campagne   CampagneMoisson? @relation(fields: [campagneId], references: [id], onDelete: SetNull)
+  nom        String
+  prenom     String
+  titre      String
+  eglise     String
+  createdAt  DateTime         @default(now())
+
+  @@index([campagneId])
+}
+
+model CotisationMoisson {
+  id                  Int             @id @default(autoincrement())
+  campagneId          Int
+  campagne            CampagneMoisson @relation(fields: [campagneId], references: [id], onDelete: Cascade)
+  fideleId            Int?
+  fidele              Fidele?         @relation(fields: [fideleId], references: [id], onDelete: SetNull)
+  typeContributeur    String          @default("MEMBRE")
+  famille             String?
+  familleNucleaireNom String?
+  montantAttendu      Float           @default(0)
+  montantPaye         Float           @default(0)
+  statut              StatutPaiement  @default(EN_ATTENTE)
+  datePaiement        DateTime?
+  notes               String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([campagneId])
+  @@index([fideleId])
+  @@index([famille])
 }

@@ -12,6 +12,7 @@ import {
   COMMUNAUTES_ZONES,
   normalizeCommunauteZone,
 } from "../src/constants/communautes";
+import { ensureTresorierMoisson } from "../src/services/tresorierMoisson";
 
 loadEnv({ path: path.resolve(__dirname, "..", ".env") });
 
@@ -353,6 +354,9 @@ async function main() {
     },
     update: { password: hash, role: "SUPER_ADMIN", isActive: true },
   });
+
+  // Trésorier Espace Moisson (créé seulement si TRESORIER_MOISSON_PASSWORD est défini)
+  await ensureTresorierMoisson(prisma);
 
   // Rétrocompatibilité : ancien e-mail admin → pasteur
   await prisma.user.upsert({

@@ -87,6 +87,10 @@ function buildFideleCreateData(
     domaineActivite: rest.domaineActivite ?? undefined,
     statutMatrimonial: rest.statutMatrimonial ?? undefined,
     famille: rest.famille ?? undefined,
+    familleNucleaireNom:
+      rest.famille === "Famille nucléaire"
+        ? (rest.familleNucleaireNom?.trim() || null)
+        : null,
     estBaptise: rest.estBaptise ?? false,
     anneeBapteme: rest.anneeBapteme ?? undefined,
     activiteReligieuse1: rest.activiteReligieuse1 ?? undefined,
@@ -153,12 +157,48 @@ export async function list(req: Request, res: Response) {
         estActif: true,
         estBaptise: true,
         photoUrl: true,
+        cotisationsMoisson: {
+          select: {
+            montantAttendu: true,
+            montantPaye: true,
+          },
+        },
       },
     }),
   ]);
 
+  const data = items.map(({ cotisationsMoisson, ...rest }) => {
+    const montantTotal = cotisationsMoisson.reduce(
+      (s, c) => s + Number(c.montantAttendu ?? 0),
+      0
+    );
+    const montantPaye = cotisationsMoisson.reduce(
+      (s, c) => s + Number(c.montantPaye ?? 0),
+      0
+    );
+    const resteAPayer = Math.max(0, montantTotal - montantPaye);
+    const statut =
+      cotisationsMoisson.length === 0
+        ? "Aucun engagement"
+        : montantTotal > 0 && montantPaye >= montantTotal
+          ? "Soldé"
+          : montantPaye > 0
+            ? "En cours"
+            : "Non soldé";
+
+    return {
+      ...rest,
+      statutMoisson: {
+        montantTotal,
+        montantPaye,
+        resteAPayer,
+        statut,
+      },
+    };
+  });
+
   return res.json({
-    data: items,
+    data,
     meta: { page: q.page, limit: q.limit, total, totalPages: Math.ceil(total / q.limit) },
   });
 }
@@ -343,6 +383,7 @@ export async function getById(req: Request, res: Response) {
       domaineActivite: true,
       statutMatrimonial: true,
       famille: true,
+      familleNucleaireNom: true,
       estBaptise: true,
       anneeBapteme: true,
       activiteReligieuse1: true,
@@ -388,6 +429,19 @@ export async function getById(req: Request, res: Response) {
           statut: true,
         },
       },
+      cotisationsMoisson: {
+        orderBy: { createdAt: "desc" },
+        take: 24,
+        select: {
+          id: true,
+          montantAttendu: true,
+          montantPaye: true,
+          statut: true,
+          datePaiement: true,
+          notes: true,
+          campagne: { select: { id: true, titre: true, annee: true } },
+        },
+      },
       dons: {
         orderBy: { date: "desc" },
         take: 50,
@@ -403,7 +457,34 @@ export async function getById(req: Request, res: Response) {
   if (!(await fideleInResponsableScope(req.auth!, id))) {
     return res.status(403).json({ message: "Ce fidèle n’appartient pas à votre département" });
   }
-  return res.json(f);
+
+  const moissonMontantTotal = f.cotisationsMoisson.reduce(
+    (sum, c) => sum + c.montantAttendu,
+    0
+  );
+  const moissonMontantPaye = f.cotisationsMoisson.reduce(
+    (sum, c) => sum + c.montantPaye,
+    0
+  );
+  const moissonResteAPayer = Math.max(0, moissonMontantTotal - moissonMontantPaye);
+  const moissonStatut =
+    f.cotisationsMoisson.length === 0
+      ? "Aucun engagement"
+      : moissonMontantTotal > 0 && moissonMontantPaye >= moissonMontantTotal
+        ? "Soldé"
+        : moissonMontantPaye > 0
+          ? "En cours"
+          : "Non soldé";
+
+  return res.json({
+    ...f,
+    statutMoisson: {
+      montantTotal: moissonMontantTotal,
+      montantPaye: moissonMontantPaye,
+      resteAPayer: moissonResteAPayer,
+      statut: moissonStatut,
+    },
+  });
 }
 
 export async function create(req: Request, res: Response) {
@@ -568,7 +649,18 @@ export async function update(req: Request, res: Response) {
     if (body.domaineActivite !== undefined) data.domaineActivite = body.domaineActivite;
     if (body.statutMatrimonial !== undefined)
       data.statutMatrimonial = body.statutMatrimonial;
-    if (body.famille !== undefined) data.famille = body.famille;
+    if (body.famille !== undefined) {
+      data.famille = body.famille;
+      if (body.famille !== "Famille nucléaire") {
+        data.familleNucleaireNom = null;
+      }
+    }
+    if (body.familleNucleaireNom !== undefined) {
+      data.familleNucleaireNom =
+        body.famille === undefined || body.famille === "Famille nucléaire"
+          ? body.familleNucleaireNom?.trim() || null
+          : null;
+    }
     if (body.estBaptise !== undefined) data.estBaptise = body.estBaptise;
     if (body.anneeBapteme !== undefined) data.anneeBapteme = body.anneeBapteme;
     if (body.activiteReligieuse1 !== undefined)

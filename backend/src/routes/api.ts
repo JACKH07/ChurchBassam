@@ -20,6 +20,8 @@ import {
   ROLES_CULTES_SUPPRESSION,
   ROLES_CULTES_CREATION,
   ROLES_ANNONCES_GESTION,
+  ROLES_MOISSON_ACCES,
+  ROLES_MOISSON_GLOBAL,
 } from "../constants/permissions";
 import { Role } from "@prisma/client";
 import { validateBody } from "../middlewares/validate";
@@ -38,6 +40,7 @@ import * as annonce from "../controllers/annonceController";
 import * as rapport from "../controllers/rapportController";
 import * as settings from "../controllers/settingsController";
 import * as dashboard from "../controllers/dashboardController";
+import * as moisson from "../controllers/moissonController";
 
 const r = Router();
 
@@ -442,6 +445,104 @@ r.get(
   authenticate,
   authorize(...ROLES_PARAMETRES),
   settings.backupInfo
+);
+
+/* --- Espace Moisson --- */
+r.get(
+  "/moisson/overview",
+  authenticate,
+  authorize(...ROLES_MOISSON_GLOBAL),
+  moisson.overview
+);
+r.get(
+  "/moisson/campagnes",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.listCampagnes
+);
+r.post(
+  "/moisson/campagnes",
+  authenticate,
+  authorize(...ROLES_MOISSON_GLOBAL),
+  moisson.createCampagne
+);
+r.put(
+  "/moisson/campagnes/:id",
+  authenticate,
+  authorize(...ROLES_MOISSON_GLOBAL),
+  moisson.updateCampagne
+);
+r.delete(
+  "/moisson/campagnes/:id",
+  authenticate,
+  authorize(...ROLES_MOISSON_GLOBAL),
+  moisson.deleteCampagne
+);
+r.get(
+  "/moisson/cotisations",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.listCotisations
+);
+r.get(
+  "/moisson/dashboard",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.dashboard
+);
+r.get(
+  "/moisson/rapport",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.rapport
+);
+r.post(
+  "/moisson/cotisations",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.createCotisation
+);
+r.post(
+  "/moisson/cotisations/versement",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.enregistrerVersement
+);
+r.put(
+  "/moisson/cotisations/:id",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.updateCotisation
+);
+r.delete(
+  "/moisson/cotisations/:id",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.deleteCotisation
+);
+r.get(
+  "/moisson/fideles-search",
+  authenticate,
+  authorize(...ROLES_MOISSON_ACCES),
+  moisson.searchFideles
+);
+r.get(
+  "/moisson/participants",
+  authenticate,
+  authorize(...ROLES_MOISSON_GLOBAL),
+  moisson.listParticipants
+);
+r.post(
+  "/moisson/participants",
+  authenticate,
+  authorize(...ROLES_MOISSON_GLOBAL),
+  moisson.createParticipant
+);
+r.delete(
+  "/moisson/participants/:id",
+  authenticate,
+  authorize(...ROLES_MOISSON_GLOBAL),
+  moisson.deleteParticipant
 );
 
 export default r;
