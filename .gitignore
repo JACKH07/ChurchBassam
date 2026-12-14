@@ -34,3 +34,10 @@ npm-debug.log*
 # IDE (optional local settings)
 .vscode/*
 !.vscode/extensions.json
+
+# Données réelles : ne jamais versionner (dumps, sauvegardes)
+*.dump.sql
+*_dump.sql
+backup*.sql
+backend/prisma/data/*
+!backend/prisma/data/.gitkeep

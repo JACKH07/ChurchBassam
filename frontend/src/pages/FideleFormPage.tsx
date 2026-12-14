@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import api from "@/api/client";
+import { AuthImage } from "@/components/AuthImage";
 import { COMMUNAUTES_ZONES } from "@/constants/communautes";
 import { useAuth } from "@/store/auth";
 import { Button } from "@/components/ui/button";
@@ -359,7 +360,12 @@ export function FideleFormPage() {
             : {}),
         };
         const { data } = isPublicInscription
-          ? await api.post<{ id: number; codeMembre: string; nomPrenoms: string }>(
+          ? await api.post<{
+              id: number;
+              codeMembre: string;
+              nomPrenoms: string;
+              photoToken?: string;
+            }>(
               "/fideles/inscription",
               { ...payload }
             )
@@ -370,8 +376,14 @@ export function FideleFormPage() {
           const photoPath = isPublicInscription
             ? `/fideles/inscription/${data.id}/photo`
             : `/fideles/${data.id}/photo`;
+          const photoToken = (data as { photoToken?: string }).photoToken;
           await api.post(photoPath, fd, {
-            headers: { "Content-Type": "multipart/form-data" },
+            headers: {
+              "Content-Type": "multipart/form-data",
+              ...(isPublicInscription && photoToken
+                ? { "X-Inscription-Token": photoToken }
+                : {}),
+            },
           });
         }
         if (isPublicInscription) {
@@ -921,7 +933,7 @@ export function FideleFormPage() {
                 <Label>Photo du fidèle</Label>
                 <div className="flex flex-wrap items-start gap-4">
                   {photoPreview ? (
-                    <img
+                    <AuthImage
                       src={photoPreview}
                       alt="Aperçu fidèle"
                       className="h-24 w-24 rounded-lg object-cover ring-1 ring-border"

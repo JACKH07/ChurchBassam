@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Bookmark } from "lucide-react";
 import api from "@/api/client";
+import { AuthImage } from "@/components/AuthImage";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -101,7 +102,7 @@ export function FidelesDashboardList() {
                     <td className="py-3.5 pr-4">
                       <div className="flex items-center gap-3">
                         {f.photoUrl ? (
-                          <img
+                          <AuthImage
                             src={f.photoUrl}
                             alt=""
                             className="h-10 w-10 rounded-lg object-cover"

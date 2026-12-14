@@ -329,46 +329,35 @@ async function seedDemoFideles(count: number) {
 }
 
 async function main() {
-  const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "***SECRET-RETIRE***", 10);
   const pasteurEmail = process.env.PASTEUR_EMAIL || "pasteur@churchbassam.com";
   const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "superadmin@churchbassam.com";
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim();
 
-  await prisma.user.upsert({
-    where: { email: pasteurEmail },
-    create: {
-      email: pasteurEmail,
-      password: hash,
-      role: "PASTEUR",
-      isActive: true,
-    },
-    update: { password: hash, role: "PASTEUR", isActive: true },
-  });
-
-  await prisma.user.upsert({
-    where: { email: superAdminEmail },
-    create: {
-      email: superAdminEmail,
-      password: hash,
-      role: "SUPER_ADMIN",
-      isActive: true,
-    },
-    update: { password: hash, role: "SUPER_ADMIN", isActive: true },
-  });
+  // Comptes direction : créés s'ils n'existent pas, mais le mot de passe d'un compte
+  // existant n'est JAMAIS réécrit ici (le seed tourne à chaque démarrage Docker).
+  // Pour changer un mot de passe : npm run db:set-admin-password
+  const comptesDirection: { email: string; role: "PASTEUR" | "SUPER_ADMIN" }[] = [
+    { email: pasteurEmail, role: "PASTEUR" },
+    { email: superAdminEmail, role: "SUPER_ADMIN" },
+    // Rétrocompatibilité : ancien e-mail admin → pasteur
+    { email: "admin@churchbassam.cma", role: "PASTEUR" },
+  ];
+  const hash = adminPassword ? await bcrypt.hash(adminPassword, 10) : null;
+  for (const { email, role } of comptesDirection) {
+    const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (existing) {
+      await prisma.user.update({ where: { email }, data: { role, isActive: true } });
+    } else if (hash) {
+      await prisma.user.create({ data: { email, password: hash, role, isActive: true } });
+    } else {
+      console.warn(
+        `⚠ ${email} non créé : définissez ADMIN_PASSWORD (config.env.local) puis relancez le seed.`
+      );
+    }
+  }
 
   // Trésorier Espace Moisson (créé seulement si TRESORIER_MOISSON_PASSWORD est défini)
   await ensureTresorierMoisson(prisma);
-
-  // Rétrocompatibilité : ancien e-mail admin → pasteur
-  await prisma.user.upsert({
-    where: { email: "admin@churchbassam.cma" },
-    create: {
-      email: "admin@churchbassam.cma",
-      password: hash,
-      role: "PASTEUR",
-      isActive: true,
-    },
-    update: { password: hash, role: "PASTEUR", isActive: true },
-  });
 
   for (const d of DEPARTEMENTS) {
     await prisma.departement.upsert({

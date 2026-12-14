@@ -8,6 +8,15 @@ import {
   canViewMoissonCotisations,
   canViewMoissonGlobal,
 } from "../constants/permissions";
+import {
+  calculerVersement,
+  libelleFamille,
+  regrouperParFamille,
+  resteAPayer as calculerReste,
+  statutPaiement,
+  tauxRecouvrementPct,
+  type FamilleResume,
+} from "../services/moissonCalculs";
 
 const campagneCreateSchema = z.object({
   annee: z.coerce.number().int().min(2000).max(2100),
@@ -58,18 +67,6 @@ const participantCreateSchema = z.object({
 function parsePositiveId(raw: string): number | null {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : null;
-}
-
-function resolveStatut(
-  montantAttendu: number,
-  montantPaye: number,
-  explicit?: StatutPaiement
-): StatutPaiement {
-  if (explicit) return explicit;
-  if (montantPaye > 0 && (montantAttendu <= 0 || montantPaye >= montantAttendu)) {
-    return StatutPaiement.PAYE;
-  }
-  return StatutPaiement.EN_ATTENTE;
 }
 
 /** Vue globale de l’espace Moisson (PCO, Pasteur, Secrétaire Général, Super Admin). */
@@ -351,11 +348,6 @@ function cotisationWhere(f: CotisationFiltres): Prisma.CotisationMoissonWhereInp
   };
 }
 
-function libelleFamille(famille: string | null, nucleaire: string | null): string {
-  if (famille === "Famille nucléaire" && nucleaire) return `Famille nucléaire — ${nucleaire}`;
-  return famille || "Non renseignée";
-}
-
 function libelleStatut(s: StatutPaiement): string {
   if (s === StatutPaiement.PAYE) return "Payé";
   if (s === StatutPaiement.RETARD) return "En retard";
@@ -368,14 +360,6 @@ function dateFR(d: Date | string | null | undefined): string {
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleDateString("fr-FR");
 }
-
-type FamilleResume = {
-  famille: string;
-  totalAttendu: number;
-  totalPaye: number;
-  resteAPayer: number;
-  nb: number;
-};
 
 /**
  * Totaux exacts sur TOUTES les cotisations correspondant au filtre (sans limite de lignes).
@@ -414,24 +398,7 @@ async function calculerResume(where: Prisma.CotisationMoissonWhereInput) {
   const totalPaye = globaux._sum.montantPaye ?? 0;
   const nbCotisations = globaux._count._all;
 
-  const familleMap = new Map<string, FamilleResume>();
-  for (const l of lignesFamille) {
-    const famille = libelleFamille(l.famille, l.familleNucleaireNom);
-    const e = familleMap.get(famille) ?? {
-      famille,
-      totalAttendu: 0,
-      totalPaye: 0,
-      resteAPayer: 0,
-      nb: 0,
-    };
-    e.totalAttendu += l._sum.montantAttendu ?? 0;
-    e.totalPaye += l._sum.montantPaye ?? 0;
-    e.nb += l._count._all;
-    familleMap.set(famille, e);
-  }
-  const parFamille = [...familleMap.values()]
-    .map((e) => ({ ...e, resteAPayer: Math.max(0, e.totalAttendu - e.totalPaye) }))
-    .sort((a, b) => b.totalPaye - a.totalPaye);
+  const parFamille = regrouperParFamille(lignesFamille);
 
   const parType = lignesType.map((l) => {
     const attendu = l._sum.montantAttendu ?? 0;
@@ -448,13 +415,12 @@ async function calculerResume(where: Prisma.CotisationMoissonWhereInput) {
   return {
     totalAttendu,
     totalPaye,
-    resteAPayer: Math.max(0, totalAttendu - totalPaye),
+    resteAPayer: calculerReste(totalAttendu, totalPaye),
     nbCotisations,
     nbSoldees,
     nbEnCours,
     nbNonSoldees: Math.max(0, nbCotisations - nbSoldees - nbEnCours),
-    tauxRecouvrementPct:
-      totalAttendu > 0 ? Math.round((totalPaye / totalAttendu) * 1000) / 10 : 0,
+    tauxRecouvrementPct: tauxRecouvrementPct(totalAttendu, totalPaye),
     parFamille,
     parType,
   };
@@ -790,7 +756,7 @@ export async function createCotisation(req: Request, res: Response) {
     }
   }
 
-  const statut = resolveStatut(body.montantAttendu, body.montantPaye, body.statut);
+  const statut = statutPaiement(body.montantAttendu, body.montantPaye, body.statut);
 
   const created = await prisma.cotisationMoisson.create({
     data: {
@@ -838,7 +804,7 @@ export async function updateCotisation(req: Request, res: Response) {
 
   const montantAttendu = body.montantAttendu ?? existing.montantAttendu;
   const montantPaye = body.montantPaye ?? existing.montantPaye;
-  const statut = resolveStatut(montantAttendu, montantPaye, body.statut);
+  const statut = statutPaiement(montantAttendu, montantPaye, body.statut);
 
   const nextFamille = body.famille !== undefined ? body.famille : existing.famille;
   const nextNucleaire =
@@ -948,23 +914,17 @@ export async function enregistrerVersement(req: Request, res: Response) {
     orderBy: { id: "asc" },
   });
 
-  const nextAttendu =
-    body.montantAttendu !== undefined
-      ? body.montantAttendu
-      : existing?.montantAttendu ?? 0;
-  const nextPaye =
-    body.mode === "REMPLACER"
-      ? body.montantVerse
-      : (existing?.montantPaye ?? 0) + body.montantVerse;
-  const resteAPayer = Math.max(0, nextAttendu - nextPaye);
-  const statut =
-    nextAttendu > 0
-      ? nextPaye >= nextAttendu
-        ? StatutPaiement.PAYE
-        : StatutPaiement.EN_ATTENTE
-      : nextPaye > 0
-        ? StatutPaiement.PAYE
-        : StatutPaiement.EN_ATTENTE;
+  const {
+    montantAttendu: nextAttendu,
+    montantPaye: nextPaye,
+    resteAPayer,
+    statut,
+  } = calculerVersement({
+    existant: existing,
+    montantAttendu: body.montantAttendu,
+    montantVerse: body.montantVerse,
+    mode: body.mode,
+  });
 
   const saved = existing
     ? await prisma.cotisationMoisson.update({

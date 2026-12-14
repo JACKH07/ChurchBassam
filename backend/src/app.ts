@@ -6,6 +6,7 @@ import path from "path";
 import api from "./routes/api";
 import { errorHandler } from "./middlewares/errorHandler";
 import { ensureUploadDir } from "./middlewares/upload";
+import { authenticate } from "./middlewares/authenticate";
 
 function allowedCorsOrigins(): Set<string> {
   const primary = process.env.FRONTEND_URL || "http://localhost:5173";
@@ -31,6 +32,8 @@ function allowedCorsOrigins(): Set<string> {
 
 export function createApp() {
   const app = express();
+  // Derrière nginx : req.ip = IP réelle du client (utilisé par le limiteur de requêtes).
+  app.set("trust proxy", 1);
   const corsOrigins = allowedCorsOrigins();
   ensureUploadDir();
 
@@ -52,7 +55,8 @@ export function createApp() {
   app.use(express.json({ limit: "2mb" }));
 
   const uploadPath = process.env.UPLOAD_PATH || "./uploads";
-  app.use("/uploads", express.static(path.resolve(uploadPath)));
+  // Photos des fidèles : réservées aux utilisateurs connectés (données personnelles).
+  app.use("/api/uploads", authenticate, express.static(path.resolve(uploadPath)));
 
   app.get("/health", (_req, res) => res.json({ ok: true }));
   app.use("/api", api);

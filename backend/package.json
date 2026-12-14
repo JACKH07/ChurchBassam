@@ -12,7 +12,9 @@
     "prisma:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "db:import-excel": "tsx scripts/import-excel.ts",
-    "db:set-admin-password": "tsx scripts/set-admin-password.ts"
+    "db:set-admin-password": "tsx scripts/set-admin-password.ts",
+    "db:deploy": "sh scripts/migrate-deploy.sh",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\""
   },
   "dependencies": {
     "@prisma/client": "^6.3.0",

@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma";
 import { StatutPaiement, TypeOffrande } from "@prisma/client";
 import { z } from "zod";
+import { calculerBilan, periodeMois, PeriodeInvalideError } from "../services/financeCalculs";
 
 const offrandeBody = z.object({
   culteId: z.number().int().positive(),
@@ -185,10 +186,16 @@ export async function createDepense(req: Request, res: Response) {
 }
 
 export async function bilan(req: Request, res: Response) {
-  const mois = req.query.mois ? Number(req.query.mois) : new Date().getMonth() + 1;
-  const annee = req.query.annee ? Number(req.query.annee) : new Date().getFullYear();
-  const start = new Date(annee, mois - 1, 1);
-  const end = new Date(annee, mois, 0, 23, 59, 59);
+  let periode: ReturnType<typeof periodeMois>;
+  try {
+    periode = periodeMois(req.query.mois, req.query.annee);
+  } catch (e) {
+    if (e instanceof PeriodeInvalideError) {
+      return res.status(400).json({ message: e.message });
+    }
+    throw e;
+  }
+  const { mois, annee, debut: start, fin: end } = periode;
 
   const [offrandes, dons, cotisations, depenses] = await Promise.all([
     prisma.offrande.aggregate({
@@ -215,23 +222,16 @@ export async function bilan(req: Request, res: Response) {
     }),
   ]);
 
-  const recettesOffrandes = offrandes._sum.montant ?? 0;
-  const recettesDons = dons._sum.montant ?? 0;
-  const recettesCotisations = cotisations._sum.montant ?? 0;
-  const totalDepenses = depenses._sum.montant ?? 0;
-  const totalRecettes = recettesOffrandes + recettesDons + recettesCotisations;
-  const solde = totalRecettes - totalDepenses;
+  const resultat = calculerBilan({
+    offrandes: offrandes._sum.montant,
+    dons: dons._sum.montant,
+    cotisations: cotisations._sum.montant,
+    depenses: depenses._sum.montant,
+  });
 
   return res.json({
     periode: { mois, annee },
-    recettes: {
-      offrandes: recettesOffrandes,
-      dons: recettesDons,
-      cotisations: recettesCotisations,
-      total: totalRecettes,
-    },
-    depenses: totalDepenses,
-    solde,
+    ...resultat,
     devise: "FCFA",
   });
 }

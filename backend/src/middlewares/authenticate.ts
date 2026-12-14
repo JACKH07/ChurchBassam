@@ -4,6 +4,7 @@ import { prisma } from "../prisma";
 import { Prisma, type Role } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import type { UserWithCommunauteFields } from "../types/userWithCommunaute";
+import { isAuthDisabled } from "../utils/authTokens";
 
 function messageAuthPrismaCatch(e: unknown): string {
   if (e instanceof PrismaClientKnownRequestError && e.code === "P2022") {
@@ -144,10 +145,7 @@ export async function authenticate(
   res: Response,
   next: NextFunction
 ) {
-  const disableAuth =
-    process.env.DISABLE_AUTH === "1" || process.env.DISABLE_AUTH === "true";
-
-  if (disableAuth) {
+  if (isAuthDisabled()) {
     const handled = await authFromBearer(req, res);
     if (handled) {
       if (req.auth) return next();

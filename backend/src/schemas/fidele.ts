@@ -35,7 +35,12 @@ export const fideleCreateSchema = z.object({
   numeroCarte: z.string().optional().nullable(),
   lieuResidence: z.string().optional().nullable(),
   zone: z.string().optional().nullable(),
-  photoUrl: z.string().optional().nullable(),
+  // Seuls les fichiers déposés via l'API (/uploads/...) sont acceptés.
+  photoUrl: z
+    .string()
+    .regex(/^\/uploads\/[\w.-]+$/, "Chemin de photo invalide")
+    .optional()
+    .nullable(),
   adresseComplete: z.string().optional().nullable(),
   niveauEtudes: z.string().optional().nullable(),
   groupeCellule: z.string().optional().nullable(),
@@ -54,6 +59,7 @@ export const fideleInscriptionSchema = fideleCreateSchema.omit({
   estActif: true,
   notes: true,
   departementId: true,
+  photoUrl: true,
 });
 
 /** Vérification publique « déjà inscrit ? » (QR / page rejoindre). */

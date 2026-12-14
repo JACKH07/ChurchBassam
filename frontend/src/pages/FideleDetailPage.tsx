@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api, { roleCan } from "@/api/client";
+import { AuthImage } from "@/components/AuthImage";
 import { useAuth } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -118,7 +119,7 @@ export function FideleDetailPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="flex gap-4">
           {f.photoUrl ? (
-            <img
+            <AuthImage
               src={f.photoUrl}
               alt=""
               className="h-24 w-24 rounded-lg object-cover ring-2 ring-cma-gold/50"

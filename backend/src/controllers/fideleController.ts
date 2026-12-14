@@ -1,7 +1,8 @@
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import * as XLSX from "xlsx";
 import { z } from "zod";
 import { prisma } from "../prisma";
+import { signInscriptionPhotoToken, verifyInscriptionPhotoToken } from "../utils/authTokens";
 import { Prisma } from "@prisma/client";
 import {
   parseWorkbookRows,
@@ -595,6 +596,8 @@ export async function createInscription(req: Request, res: Response) {
     id: f.id,
     codeMembre: f.codeMembre,
     nomPrenoms: f.nomPrenoms,
+    /** Jeton à usage unique (30 min) pour envoyer la photo de cette fiche. */
+    photoToken: signInscriptionPhotoToken(f.id),
     message: "Inscription enregistrée avec succès.",
   });
 }
@@ -822,14 +825,27 @@ export async function uploadPhoto(req: Request, res: Response) {
     return res.status(400).json({ message: "Image requise" });
   }
   const url = `/uploads/${file.filename}`;
-  const f = await prisma.fidele.update({
+  await prisma.fidele.update({
     where: { id },
     data: { photoUrl: url },
   });
-  return res.json(f);
+  return res.json({ id, message: "Photo enregistrée." });
 }
 
 /** Photo lors de l’inscription publique (une seule fois, sans photo existante). */
+/**
+ * Vérifié AVANT multer : sans jeton valide pour cette fiche, aucun fichier n'est écrit sur disque.
+ * Jeton attendu dans l'en-tête X-Inscription-Token.
+ */
+export function requireInscriptionPhotoToken(req: Request, res: Response, next: NextFunction) {
+  const id = Number(req.params.id);
+  const token = req.header("x-inscription-token") || "";
+  if (!Number.isInteger(id) || id <= 0 || !token || !verifyInscriptionPhotoToken(token, id)) {
+    return res.status(403).json({ message: "Lien d’envoi de photo invalide ou expiré." });
+  }
+  next();
+}
+
 export async function uploadInscriptionPhoto(req: Request, res: Response) {
   const id = Number(req.params.id);
   const existing = await prisma.fidele.findUnique({
@@ -847,9 +863,9 @@ export async function uploadInscriptionPhoto(req: Request, res: Response) {
     return res.status(400).json({ message: "Image requise" });
   }
   const url = `/uploads/${file.filename}`;
-  const f = await prisma.fidele.update({
+  await prisma.fidele.update({
     where: { id },
     data: { photoUrl: url },
   });
-  return res.json(f);
+  return res.json({ id, message: "Photo enregistrée." });
 }

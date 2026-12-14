@@ -27,6 +27,8 @@ import { Role } from "@prisma/client";
 import { validateBody } from "../middlewares/validate";
 import { fideleCreateSchema, fideleInscriptionSchema, fideleUpdateSchema } from "../schemas/fidele";
 import { uploadExcel, uploadPhoto } from "../middlewares/upload";
+import { rateLimit } from "../middlewares/rateLimit";
+import { requireInscriptionPhotoToken } from "../controllers/fideleController";
 
 import authRoutes from "./authRoutes";
 import * as fidele from "../controllers/fideleController";
@@ -78,14 +80,22 @@ r.get(
   authorize(...ROLES_IMPORT_EXPORT_FIDELES),
   fidele.exportExcel
 );
-r.get("/fideles/inscription/verifier", fidele.verifyInscription);
+/* Routes publiques (formulaire d'inscription QR) : limitées par IP. */
+r.get(
+  "/fideles/inscription/verifier",
+  rateLimit({ windowMs: 5 * 60 * 1000, max: 30 }),
+  fidele.verifyInscription
+);
 r.post(
   "/fideles/inscription",
+  rateLimit({ windowMs: 60 * 60 * 1000, max: 10 }),
   validateBody(fideleInscriptionSchema),
   fidele.createInscription
 );
 r.post(
   "/fideles/inscription/:id/photo",
+  rateLimit({ windowMs: 60 * 60 * 1000, max: 10 }),
+  requireInscriptionPhotoToken,
   uploadPhoto.single("photo"),
   fidele.uploadInscriptionPhoto
 );

@@ -14,4 +14,4 @@ RUN mkdir -p /app/uploads
 ENV NODE_ENV=production
 EXPOSE 5000
 
-CMD ["sh", "-c", "npx prisma db push --accept-data-loss && npx prisma db seed && node dist/index.js"]
+CMD ["sh", "-c", "sh scripts/migrate-deploy.sh && npx prisma db seed && node dist/index.js"]
