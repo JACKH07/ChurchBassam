@@ -24,6 +24,8 @@ import { TreasurerDashboard } from "@/pages/dashboard/TreasurerDashboard";
 import { CommunautesDashboardSection } from "@/pages/dashboard/CommunautesDashboardSection";
 import { FidelesDashboardList } from "@/pages/dashboard/FidelesDashboardList";
 import { KpiCard } from "@/pages/dashboard/KpiCard";
+import { ImportExportPanel } from "@/pages/dashboard/ImportExportPanel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   EMPTY_KPI,
   anniversaireJour,
@@ -44,7 +46,7 @@ import {
 
 type PeriodKey = "12m" | "6m" | "3m";
 
-export function DashboardPage() {
+function DashboardOverview() {
   const { user } = useAuth();
   const estTresorier = user?.role === "TRESORIER";
   const voirParCommunaute =
@@ -499,6 +501,24 @@ export function DashboardPage() {
 
       <FidelesDashboardList />
     </div>
+  );
+}
+
+/** Dashboard : onglets « Vue d'ensemble » et « Import / Export ». */
+export function DashboardPage() {
+  return (
+    <Tabs defaultValue="apercu" className="space-y-4">
+      <TabsList>
+        <TabsTrigger value="apercu">Vue d’ensemble</TabsTrigger>
+        <TabsTrigger value="fichiers">Import / Export</TabsTrigger>
+      </TabsList>
+      <TabsContent value="apercu">
+        <DashboardOverview />
+      </TabsContent>
+      <TabsContent value="fichiers">
+        <ImportExportPanel />
+      </TabsContent>
+    </Tabs>
   );
 }
 

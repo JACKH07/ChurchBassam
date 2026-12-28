@@ -23,7 +23,33 @@ const COLUMN_MAP: Record<string, string> = {
   "N° CARTE CMA": "numeroCarte",
   "LIEU DE RESIDENCE": "lieuResidence",
   ZONE: "zone",
+  COMMUNAUTE: "zone",
+  // Anciens en-têtes de l'export Excel (pour pouvoir réimporter ces fichiers)
+  "EST BAPTISE": "estBaptise",
+  "ACTIVITE 1": "activiteReligieuse1",
 };
+
+/** En-têtes, dans l'ordre, du fichier modèle d'import et de l'export Excel (relisibles par l'import). */
+export const ENTETES_IMPORT_FIDELES = [
+  "NOM ET PRENOMS",
+  "GENRE",
+  "CONTACT",
+  "DATE DE NAISSANCE",
+  "LIEU DE NAISSANCE",
+  "PROFESSION",
+  "STATUT",
+  "DOMAINE ACTIVITE",
+  "STATUT MATRIMONIAL",
+  "BAPTISE",
+  "ANNEE DE BAPTÊME",
+  "ACTIVITE 1 RELIGIEUSE",
+  "ACTIVITE 2 RELIGIEUSE",
+  "ANCIENNE COMMUNAUTE",
+  "ANCIENNETE CMA G.B.",
+  "N° CARTE CMA",
+  "LIEU DE RESIDENCE",
+  "ZONE",
+] as const;
 
 function normalizeHeader(h: string): string {
   return String(h ?? "")
@@ -47,12 +73,18 @@ function parseIntField(v: unknown): number | null {
   return Number.isNaN(n) ? null : Math.floor(n);
 }
 
-function parseDate(v: unknown): Date | null {
+export function parseDate(v: unknown): Date | null {
   if (v == null || v === "") return null;
   if (v instanceof Date && !Number.isNaN(v.getTime())) return v;
   if (typeof v === "number") {
     const d = XLSX.SSF.parse_date_code(v);
     if (d) return new Date(Date.UTC(d.y, d.m - 1, d.d));
+  }
+  // Format français JJ/MM/AAAA (ou JJ-MM-AAAA)
+  const fr = String(v).trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (fr) {
+    const d = new Date(Date.UTC(Number(fr[3]), Number(fr[2]) - 1, Number(fr[1])));
+    return Number.isNaN(d.getTime()) ? null : d;
   }
   const d = new Date(String(v));
   return Number.isNaN(d.getTime()) ? null : d;

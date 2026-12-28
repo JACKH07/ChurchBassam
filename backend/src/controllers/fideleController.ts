@@ -2,9 +2,11 @@ import { NextFunction, Request, Response } from "express";
 import * as XLSX from "xlsx";
 import { z } from "zod";
 import { prisma } from "../prisma";
+import { dateFR, envoyerPdf, parseFormatExport } from "../services/exportFichiers";
 import { signInscriptionPhotoToken, verifyInscriptionPhotoToken } from "../utils/authTokens";
 import { Prisma } from "@prisma/client";
 import {
+  ENTETES_IMPORT_FIDELES,
   parseWorkbookRows,
   upsertFidelesFromRows,
 } from "../services/excelFidele";
@@ -737,31 +739,121 @@ export async function importExcel(req: Request, res: Response) {
 }
 
 export async function exportExcel(req: Request, res: Response) {
+  const format = parseFormatExport(req.query.format);
+  if (!format) return res.status(400).json({ message: "Format invalide (xlsx ou pdf)." });
   const where = mergeFideleWhere({}, req.auth!);
   const fideles = await prisma.fidele.findMany({
     where: Object.keys(where).length ? where : undefined,
-    orderBy: { codeMembre: "asc" },
+    orderBy: [{ zone: "asc" }, { nomPrenoms: "asc" }],
   });
+  const nomFichier = `fideles-${new Date().toISOString().slice(0, 10)}`;
+  const parZone = new Map<string, number>();
+  for (const f of fideles) {
+    const z = f.zone || "Non précisée";
+    parZone.set(z, (parZone.get(z) ?? 0) + 1);
+  }
+  const hommes = fideles.filter((f) => f.genre === "M").length;
+  const resume = [
+    `Total : ${fideles.length} fidèles — Hommes : ${hommes} · Femmes : ${fideles.length - hommes} · Baptisés : ${fideles.filter((f) => f.estBaptise).length}`,
+    `Par communauté — ${[...parZone].map(([z, n]) => `${z} : ${n}`).join(" · ")}`,
+  ];
+
+  if (format === "pdf") {
+    return envoyerPdf(res, {
+      titre: "Communauté Missionnaire et Apostolique — Grand-Bassam",
+      sousTitre: "Liste des fidèles recensés — document confidentiel",
+      resume,
+      nomFichier,
+      tableaux: [
+        {
+          nom: "Fidèles",
+          colonnes: [
+            { titre: "N°", largeur: 24 },
+            { titre: "Code membre", largeur: 100 },
+            { titre: "Nom et prénoms", largeur: 165 },
+            { titre: "Genre", largeur: 34 },
+            { titre: "Contact", largeur: 68 },
+            { titre: "Né(e) le", largeur: 56 },
+            { titre: "Communauté", largeur: 72 },
+            { titre: "Baptisé", largeur: 42 },
+            { titre: "Activité", largeur: 95 },
+            { titre: "Profession", largeur: 84 },
+            { titre: "Résidence", largeur: 60 },
+          ],
+          lignes: fideles.map((f, i) => [
+            i + 1,
+            f.codeMembre,
+            f.nomPrenoms,
+            f.genre,
+            f.contact,
+            dateFR(f.dateNaissance),
+            f.zone || "Non précisée",
+            f.estBaptise ? "Oui" : "Non",
+            f.activiteReligieuse1,
+            f.profession,
+            f.lieuResidence,
+          ]),
+        },
+      ],
+    });
+  }
+
+  // Excel : mêmes en-têtes que le modèle d'import, pour pouvoir réimporter le fichier.
   const sheet = XLSX.utils.json_to_sheet(
     fideles.map((f) => ({
       "CODE MEMBRE": f.codeMembre,
       "NOM ET PRENOMS": f.nomPrenoms,
       GENRE: f.genre,
-      CONTACT: f.contact,
-      EMAIL: f.email,
-      ZONE: f.zone,
-      "EST BAPTISE": f.estBaptise ? "Oui" : "Non",
-      "ACTIVITE 1": f.activiteReligieuse1,
-      PROFESSION: f.profession,
+      CONTACT: f.contact ?? "",
+      "DATE DE NAISSANCE": dateFR(f.dateNaissance),
+      "LIEU DE NAISSANCE": f.lieuNaissance ?? "",
+      PROFESSION: f.profession ?? "",
+      STATUT: f.statutProfessionnel ?? "",
+      "DOMAINE ACTIVITE": f.domaineActivite ?? "",
+      "STATUT MATRIMONIAL": f.statutMatrimonial ?? "",
+      BAPTISE: f.estBaptise ? "Oui" : "Non",
+      "ANNEE DE BAPTÊME": f.anneeBapteme ?? "",
+      "ACTIVITE 1 RELIGIEUSE": f.activiteReligieuse1 ?? "",
+      "ACTIVITE 2 RELIGIEUSE": f.activiteReligieuse2 ?? "",
+      "ANCIENNE COMMUNAUTE": f.ancienneCommunaute ?? "",
+      "ANCIENNETE CMA G.B.": f.ancienneteCma ?? "",
+      "N° CARTE CMA": f.numeroCarte ?? "",
+      "LIEU DE RESIDENCE": f.lieuResidence ?? "",
+      ZONE: f.zone ?? "",
+      EMAIL: f.email ?? "",
     }))
   );
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet, "Fideles");
   const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  res.setHeader("Content-Disposition", `attachment; filename="${nomFichier}.xlsx"`);
   res.setHeader(
-    "Content-Disposition",
-    'attachment; filename="fideles-export.xlsx"'
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   );
+  return res.send(Buffer.from(buf));
+}
+
+/** Fichier Excel vide (en-têtes + une ligne d'exemple) à remplir puis importer. */
+export function modeleImport(_req: Request, res: Response) {
+  const exemple: Record<string, string | number> = {
+    "NOM ET PRENOMS": "KOUASSI Exemple Jean",
+    GENRE: "M",
+    CONTACT: "0700000000",
+    "DATE DE NAISSANCE": "15/03/1990",
+    "LIEU DE NAISSANCE": "Grand-Bassam",
+    PROFESSION: "Enseignant",
+    BAPTISE: "Oui",
+    "ANNEE DE BAPTÊME": 2010,
+    "ACTIVITE 1 RELIGIEUSE": "Chorale",
+    "LIEU DE RESIDENCE": "Petit Paris",
+    ZONE: "GRAND BASSAM",
+  };
+  const sheet = XLSX.utils.json_to_sheet([exemple], { header: [...ENTETES_IMPORT_FIDELES] });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet, "Fideles");
+  const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+  res.setHeader("Content-Disposition", 'attachment; filename="modele-import-fideles.xlsx"');
   res.setHeader(
     "Content-Type",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

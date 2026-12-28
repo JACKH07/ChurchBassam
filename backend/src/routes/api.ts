@@ -80,6 +80,12 @@ r.get(
   authorize(...ROLES_IMPORT_EXPORT_FIDELES),
   fidele.exportExcel
 );
+r.get(
+  "/fideles/import/modele",
+  authenticate,
+  authorize(...ROLES_IMPORT_EXPORT_FIDELES),
+  fidele.modeleImport
+);
 /* Routes publiques (formulaire d'inscription QR) : limitées par IP. */
 r.get(
   "/fideles/inscription/verifier",
@@ -319,6 +325,12 @@ r.delete(
   authenticate,
   authorize(...ROLES_FINANCES),
   finance.deleteDepense
+);
+r.get(
+  "/finances/export",
+  authenticate,
+  authorize(...ROLES_FINANCES),
+  finance.exportFinances
 );
 r.get(
   "/finances/bilan",

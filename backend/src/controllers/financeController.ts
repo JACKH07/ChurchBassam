@@ -3,6 +3,7 @@ import { prisma } from "../prisma";
 import { StatutPaiement, TypeOffrande } from "@prisma/client";
 import { z } from "zod";
 import { calculerBilan, periodeMois, PeriodeInvalideError } from "../services/financeCalculs";
+import { dateFR, envoyerDocument, montantFCFA, parseFormatExport } from "../services/exportFichiers";
 
 const offrandeBody = z.object({
   culteId: z.number().int().positive(),
@@ -233,5 +234,115 @@ export async function bilan(req: Request, res: Response) {
     periode: { mois, annee },
     ...resultat,
     devise: "FCFA",
+  });
+}
+
+const LIBELLES_STATUT: Record<StatutPaiement, string> = {
+  PAYE: "Payé",
+  EN_ATTENTE: "En attente",
+  RETARD: "En retard",
+};
+
+/** Export du mois (offrandes, dons, cotisations, dépenses + bilan) en Excel ou PDF. */
+export async function exportFinances(req: Request, res: Response) {
+  const format = parseFormatExport(req.query.format);
+  if (!format) return res.status(400).json({ message: "Format invalide (xlsx ou pdf)." });
+  let periode: ReturnType<typeof periodeMois>;
+  try {
+    periode = periodeMois(req.query.mois, req.query.annee);
+  } catch (e) {
+    if (e instanceof PeriodeInvalideError) return res.status(400).json({ message: e.message });
+    throw e;
+  }
+  const { mois, annee, debut, fin } = periode;
+  const dansLeMois = { gte: debut, lte: fin };
+
+  const [offrandes, dons, cotisations, depenses] = await Promise.all([
+    prisma.offrande.findMany({
+      where: { culte: { date: dansLeMois } },
+      include: { culte: { select: { titre: true, date: true } } },
+      orderBy: { culte: { date: "asc" } },
+    }),
+    prisma.don.findMany({
+      where: { date: dansLeMois },
+      include: { fidele: { select: { nomPrenoms: true } } },
+      orderBy: { date: "asc" },
+    }),
+    prisma.cotisation.findMany({
+      where: { mois, annee },
+      include: { fidele: { select: { nomPrenoms: true, codeMembre: true } } },
+      orderBy: { fidele: { nomPrenoms: "asc" } },
+    }),
+    prisma.depenseEglise.findMany({ where: { date: dansLeMois }, orderBy: { date: "asc" } }),
+  ]);
+
+  const somme = (l: { montant: number }[]) => l.reduce((s, x) => s + x.montant, 0);
+  const b = calculerBilan({
+    offrandes: somme(offrandes),
+    dons: somme(dons),
+    cotisations: somme(cotisations.filter((c) => c.statut === StatutPaiement.PAYE)),
+    depenses: somme(depenses),
+  });
+  const libelleMois = new Date(annee, mois - 1, 1).toLocaleDateString("fr-FR", {
+    month: "long",
+    year: "numeric",
+  });
+
+  return envoyerDocument(res, format, {
+    titre: "CMA Grand-Bassam — Finances",
+    sousTitre: `Période : ${libelleMois}`,
+    resume: [
+      `Offrandes : ${montantFCFA(b.recettes.offrandes)} — Dons : ${montantFCFA(b.recettes.dons)} — Cotisations payées : ${montantFCFA(b.recettes.cotisations)}`,
+      `Total recettes : ${montantFCFA(b.recettes.total)} — Dépenses : ${montantFCFA(b.depenses)} — Solde : ${montantFCFA(b.solde)}`,
+    ],
+    nomFichier: `finances-${annee}-${String(mois).padStart(2, "0")}`,
+    tableaux: [
+      {
+        nom: "Offrandes",
+        colonnes: [
+          { titre: "Date", largeur: 60 },
+          { titre: "Culte", largeur: 200 },
+          { titre: "Type", largeur: 100 },
+          { titre: "Description", largeur: 200 },
+          { titre: "Montant (FCFA)", largeur: 90 },
+        ],
+        lignes: offrandes.map((o) => [dateFR(o.culte.date), o.culte.titre, o.type, o.description, o.montant]),
+      },
+      {
+        nom: "Dons",
+        colonnes: [
+          { titre: "Date", largeur: 60 },
+          { titre: "Donateur", largeur: 200 },
+          { titre: "Objet", largeur: 300 },
+          { titre: "Montant (FCFA)", largeur: 90 },
+        ],
+        lignes: dons.map((d) => [dateFR(d.date), d.fidele?.nomPrenoms ?? "Anonyme", d.objet, d.montant]),
+      },
+      {
+        nom: "Cotisations",
+        colonnes: [
+          { titre: "Code membre", largeur: 110 },
+          { titre: "Fidèle", largeur: 250 },
+          { titre: "Statut", largeur: 90 },
+          { titre: "Montant (FCFA)", largeur: 90 },
+        ],
+        lignes: cotisations.map((c) => [
+          c.fidele.codeMembre,
+          c.fidele.nomPrenoms,
+          LIBELLES_STATUT[c.statut],
+          c.montant,
+        ]),
+      },
+      {
+        nom: "Dépenses",
+        colonnes: [
+          { titre: "Date", largeur: 60 },
+          { titre: "Libellé", largeur: 250 },
+          { titre: "Catégorie", largeur: 120 },
+          { titre: "Montant (FCFA)", largeur: 90 },
+        ],
+        lignes: depenses.map((d) => [dateFR(d.date), d.libelle, d.categorie, d.montant]),
+      },
+    ],
   });
 }
